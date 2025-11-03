@@ -109,23 +109,23 @@ class TestSuperKernel:
         with mock.patch("json.load", return_value=sub_op_add_json):
             pre_sub_operator = SubOperatorInfos(0, info_dict, 0, {})
             sub_operator = SubOperatorInfos(0, info_dict, 0, {})
-            pre_sub_operator.kernel_type = KernelMetaType.KERNEL_TYPE_AIV_ONLY
-            sub_operator.kernel_type = KernelMetaType.KERNEL_TYPE_AIV_ONLY
+            pre_sub_operator.task._kernel_type = KernelMetaType.KERNEL_TYPE_AIV_ONLY
+            sub_operator.task._kernel_type = KernelMetaType.KERNEL_TYPE_AIV_ONLY
             assert gen_early_start_config(pre_sub_operator, sub_operator) == "g_super_kernel_early_start_config = 5;\n"
 
-            sub_operator.kernel_type = KernelMetaType.KERNEL_TYPE_MIX_AIV_1_0
+            sub_operator.task._kernel_type = KernelMetaType.KERNEL_TYPE_MIX_AIV_1_0
             assert gen_early_start_config(pre_sub_operator, sub_operator) == "g_super_kernel_early_start_config = 5;\n"
 
-            sub_operator.kernel_type = KernelMetaType.KERNEL_TYPE_AIC_ONLY
+            sub_operator.task._kernel_type = KernelMetaType.KERNEL_TYPE_AIC_ONLY
             assert gen_early_start_config(pre_sub_operator, sub_operator) == "g_super_kernel_early_start_config = 4;\n"
 
-            sub_operator.kernel_type = KernelMetaType.KERNEL_TYPE_MIX_AIC_1_0
+            sub_operator.task._kernel_type = KernelMetaType.KERNEL_TYPE_MIX_AIC_1_0
             assert gen_early_start_config(pre_sub_operator, sub_operator) == "g_super_kernel_early_start_config = 4;\n"
 
-            sub_operator.kernel_type = KernelMetaType.KERNEL_TYPE_MIX_AIC_1_1
+            sub_operator.task._kernel_type = KernelMetaType.KERNEL_TYPE_MIX_AIC_1_1
             assert gen_early_start_config(pre_sub_operator, sub_operator) == "g_super_kernel_early_start_config = 6;\n"
 
-            sub_operator.kernel_type = KernelMetaType.KERNEL_TYPE_MIX_AIC_1_2
+            sub_operator.task._kernel_type = KernelMetaType.KERNEL_TYPE_MIX_AIC_1_2
             assert gen_early_start_config(pre_sub_operator, sub_operator) == "g_super_kernel_early_start_config = 6;\n"
 
     def test_gen_early_start_config_pre_op_is_aic(self):
@@ -137,23 +137,23 @@ class TestSuperKernel:
         with mock.patch("json.load", return_value=sub_op_add_json):
             pre_sub_operator = SubOperatorInfos(0, info_dict, 0, {})
             sub_operator = SubOperatorInfos(0, info_dict, 0, {})
-            pre_sub_operator.kernel_type = KernelMetaType.KERNEL_TYPE_AIC_ONLY
-            sub_operator.kernel_type = KernelMetaType.KERNEL_TYPE_AIV_ONLY
+            pre_sub_operator.task._kernel_type = KernelMetaType.KERNEL_TYPE_AIC_ONLY
+            sub_operator.task._kernel_type = KernelMetaType.KERNEL_TYPE_AIV_ONLY
             assert gen_early_start_config(pre_sub_operator, sub_operator) == "g_super_kernel_early_start_config = 1;\n"
 
-            sub_operator.kernel_type = KernelMetaType.KERNEL_TYPE_MIX_AIV_1_0
+            sub_operator.task._kernel_type = KernelMetaType.KERNEL_TYPE_MIX_AIV_1_0
             assert gen_early_start_config(pre_sub_operator, sub_operator) == "g_super_kernel_early_start_config = 1;\n"
 
-            sub_operator.kernel_type = KernelMetaType.KERNEL_TYPE_AIC_ONLY
+            sub_operator.task._kernel_type = KernelMetaType.KERNEL_TYPE_AIC_ONLY
             assert gen_early_start_config(pre_sub_operator, sub_operator) == "g_super_kernel_early_start_config = 0;\n"
 
-            sub_operator.kernel_type = KernelMetaType.KERNEL_TYPE_MIX_AIC_1_0
+            sub_operator.task._kernel_type = KernelMetaType.KERNEL_TYPE_MIX_AIC_1_0
             assert gen_early_start_config(pre_sub_operator, sub_operator) == "g_super_kernel_early_start_config = 0;\n"
 
-            sub_operator.kernel_type = KernelMetaType.KERNEL_TYPE_MIX_AIC_1_1
+            sub_operator.task._kernel_type = KernelMetaType.KERNEL_TYPE_MIX_AIC_1_1
             assert gen_early_start_config(pre_sub_operator, sub_operator) == "g_super_kernel_early_start_config = 2;\n"
 
-            sub_operator.kernel_type = KernelMetaType.KERNEL_TYPE_MIX_AIC_1_2
+            sub_operator.task._kernel_type = KernelMetaType.KERNEL_TYPE_MIX_AIC_1_2
             assert gen_early_start_config(pre_sub_operator, sub_operator) == "g_super_kernel_early_start_config = 2;\n"
 
     def test_gen_early_start_config_pre_op_is_mix(self):
@@ -165,23 +165,23 @@ class TestSuperKernel:
         with mock.patch("json.load", return_value=sub_op_add_json):
             pre_sub_operator = SubOperatorInfos(0, info_dict, 0, {})
             sub_operator = SubOperatorInfos(0, info_dict, 0, {})
-            pre_sub_operator.kernel_type = KernelMetaType.KERNEL_TYPE_MIX_AIC_1_1
-            sub_operator.kernel_type = KernelMetaType.KERNEL_TYPE_AIV_ONLY
+            pre_sub_operator.task._kernel_type = KernelMetaType.KERNEL_TYPE_MIX_AIC_1_1
+            sub_operator.task._kernel_type = KernelMetaType.KERNEL_TYPE_AIV_ONLY
             assert gen_early_start_config(pre_sub_operator, sub_operator) == "g_super_kernel_early_start_config = 9;\n"
 
-            sub_operator.kernel_type = KernelMetaType.KERNEL_TYPE_MIX_AIV_1_0
+            sub_operator.task._kernel_type = KernelMetaType.KERNEL_TYPE_MIX_AIV_1_0
             assert gen_early_start_config(pre_sub_operator, sub_operator) == "g_super_kernel_early_start_config = 9;\n"
 
-            sub_operator.kernel_type = KernelMetaType.KERNEL_TYPE_AIC_ONLY
+            sub_operator.task._kernel_type = KernelMetaType.KERNEL_TYPE_AIC_ONLY
             assert gen_early_start_config(pre_sub_operator, sub_operator) == "g_super_kernel_early_start_config = 8;\n"
 
-            sub_operator.kernel_type = KernelMetaType.KERNEL_TYPE_MIX_AIC_1_0
+            sub_operator.task._kernel_type = KernelMetaType.KERNEL_TYPE_MIX_AIC_1_0
             assert gen_early_start_config(pre_sub_operator, sub_operator) == "g_super_kernel_early_start_config = 8;\n"
 
-            sub_operator.kernel_type = KernelMetaType.KERNEL_TYPE_MIX_AIC_1_1
+            sub_operator.task._kernel_type = KernelMetaType.KERNEL_TYPE_MIX_AIC_1_1
             assert gen_early_start_config(pre_sub_operator, sub_operator) == "g_super_kernel_early_start_config = 10;\n"
 
-            sub_operator.kernel_type = KernelMetaType.KERNEL_TYPE_MIX_AIC_1_2
+            sub_operator.task._kernel_type = KernelMetaType.KERNEL_TYPE_MIX_AIC_1_2
             assert gen_early_start_config(pre_sub_operator, sub_operator) == "g_super_kernel_early_start_config = 10;\n"
 
     def test_gen_early_start_config_pre_op_raise(self):
@@ -194,12 +194,12 @@ class TestSuperKernel:
             pre_sub_operator = SubOperatorInfos(0, info_dict, 0, {})
             sub_operator = SubOperatorInfos(0, info_dict, 0, {})
 
-            pre_sub_operator.kernel_type = KernelMetaType.KERNEL_TYPE_MAX
+            pre_sub_operator.task._kernel_type = KernelMetaType.KERNEL_TYPE_MAX
             with pytest.raises(Exception):
                 gen_early_start_config(pre_sub_operator, sub_operator)
 
-            pre_sub_operator.kernel_type = KernelMetaType.KERNEL_TYPE_MIX_AIC_1_1
-            sub_operator.kernel_type = KernelMetaType.KERNEL_TYPE_MAX
+            pre_sub_operator.task._kernel_type = KernelMetaType.KERNEL_TYPE_MIX_AIC_1_1
+            sub_operator.task._kernel_type = KernelMetaType.KERNEL_TYPE_MAX
             with pytest.raises(Exception):
                 gen_early_start_config(pre_sub_operator, sub_operator)
 
@@ -301,8 +301,8 @@ wait_flag_dev(AscendC::SYNC_AIV_ONLY_ALL);
             assert "pre_sub_op_key" in code_gen
 
             super_operator.early_start_mode = SuperKernelEarlyStartMode.EarlyStartEnableV2
-            pre_sub_operator.kernel_type = KernelMetaType.KERNEL_TYPE_AIV_ONLY
-            sub_operator.kernel_type = KernelMetaType.KERNEL_TYPE_AIV_ONLY
+            pre_sub_operator.task._kernel_type = KernelMetaType.KERNEL_TYPE_AIV_ONLY
+            sub_operator.task._kernel_type = KernelMetaType.KERNEL_TYPE_AIV_ONLY
             code_gen = gen_inter_ops_barrier(super_operator, pre_sub_operator, sub_operator)
             assert "pre_sub_op_key" in code_gen
             assert "g_super_kernel_early_start_config = 5" in code_gen

@@ -23,6 +23,7 @@ from tbe.tikcpp.super_kernel_utility import get_soc_spec, KernelMetaType, \
     CommonUtility, AscendCLogLevel, CompileStage, STR_TO_KERNEL_TYPE_V220
 from tbe.tikcpp.super_kernel_constants import SuperKernelEarlyStartMode, SubOperatorType, \
     STR_TO_SUPER_TASK_TYPE, SuperKernelFeedSyncAllMode, SuperKernelProfilingMode, ERR_CODE
+from .ir import AscComputeTask
 
 
 def indent_code_func(code: str, indent: str = '    '):
@@ -44,14 +45,12 @@ def change_dir(path):
 class SubOperatorInfos:
     def __init__(self, index, info_dict, stream_index: int, op_options, compile_log_path=None):
         keys_list = list(info_dict.keys())
-        self.json_path: str = info_dict["json_path"]
-        self.bin_path: list = info_dict["bin_path"]
+        self.task = AscComputeTask(info_dict["bin_path"], info_dict["json_path"])
         self.compile_log_path: str = compile_log_path
         self.start_block_idx = 0
         self.stream_index = stream_index # true stream id
         self.sub_op_task_type: SubOperatorType = STR_TO_SUPER_TASK_TYPE[info_dict.get("task_type", "normal")]
         self.index: int = index
-        self.kernel_name: str = ""
         # stream fusion option will use kernel name for sync instr optiomization,
         # kernel name will be the same when fusing multi layer in one sk, separate them by index
         self.kernel_name_for_multi_stream: str = ""
@@ -59,13 +58,6 @@ class SubOperatorInfos:
         self.recv_event_list = info_dict.get('recv_event_list', [])
         self.send_info: dict = {}
         self.recv_info: dict = {}
-        self.called_kernel_name: dict = None
-        self.origin_kernel_type_str: str = ""
-        self.kernel_type: KernelMetaType = ""
-        self.block_dim: int = 0
-        self.timestamp_option: bool = False
-        self.debug_size: int = 0
-        self.debug_option: str = ""
         self.kernel_params: list = None
         self.kernel_declare: str = ""
         self.kernel_call_block: str = ""
@@ -79,12 +71,9 @@ class SubOperatorInfos:
                                                 SuperKernelFeedSyncAllMode.FeedSyncAllDisable)
 
         self.profiling_mode = op_options.get('profiling', SuperKernelProfilingMode.ProfilingDisable)
-        self.early_start_set_flag: bool = False
-        self.early_start_wait_flag: bool = False
         self.aiv_bin: str = None
         self.aic_bin: str = None
         self.dynamic_bin: str = None
-        self.split_mode_in_json: int = None
         self.aiv_text_len: int = 0
         self.aic_text_len: int = 0
         self.data_cache_preload_call: str = ""
@@ -93,6 +82,57 @@ class SubOperatorInfos:
         # code_gen of dynamic op
         self._gen_code_for_dynamic_op()
 
+    @property
+    def bin_path(self) -> str:
+        return self.task.bin_path
+    
+    @property
+    def json_path(self) -> str:
+        return self.task.json_path
+
+    @property
+    def kernel_name(self) -> str:
+        return self.task.kernel_name
+    
+    @property
+    def called_kernel_name(self) -> dict:
+        return self.task.called_kernel_name
+    
+    @property
+    def split_mode_in_json(self) -> int:
+        return self.task.split_mode_in_json
+    
+    @property
+    def kernel_type(self) -> KernelMetaType:
+        return self.task.kernel_type
+    
+    @property
+    def block_dim(self) -> int:
+        return self.task.block_dim
+    
+    @property
+    def timestamp_option(self) -> bool:
+        return self.task.timestamp_option
+    
+    @property
+    def with_sync_all(self) -> bool:
+        return self.task.with_sync_all
+    
+    @property
+    def debug_option(self) -> str:
+        return self.task.debug_option
+    
+    @property
+    def debug_size(self) -> int:
+        return self.task.debug_size
+    
+    @property
+    def early_start_set_flag(self) -> bool:
+        return self.task.early_start_set_flag
+    
+    @property
+    def early_start_wait_flag(self) -> bool:
+        return self.task.early_start_wait_flag
 
     def _gen_code_for_dynamic_op(self):
         self.call_dynamic_switch_func: str = ""
@@ -106,8 +146,6 @@ class SubOperatorInfos:
         self.param_offset = 0
         self.notify_param_offset = 0
         self.wait_param_offset = 0
-        self.with_sync_all: bool = False
-
 
     def gen_profiling_for_notify(self, index, end_flag):
         code = ""
@@ -249,35 +287,19 @@ param_offset={self.wait_param_offset + index}\n"
 
     def init_of_sub_operator_info(self):
         try:
-            with open(self.json_path, 'r') as fd:
-                sub_operater_infos = json.load(fd)
-                self.kernel_name: str = sub_operater_infos["kernelName"]
-                self.kernel_name_for_multi_stream: str = self.kernel_name + "_" + str(self.index)
-                self.called_kernel_name: dict = sub_operater_infos["sub_operator_kernel_name"]
-                self.split_mode_in_json = sub_operater_infos.get("split_mode")
-                self.origin_kernel_type_str: str = sub_operater_infos["sub_operator_kernel_type"]
-                self.kernel_type: KernelMetaType = STR_TO_KERNEL_TYPE_V220[self.origin_kernel_type_str]
-                self.block_dim: int = sub_operater_infos["blockDim"]
-                self.timestamp_option: bool = "timestamp" in sub_operater_infos.get("debugOptions", "") \
-                            or "printf" in sub_operater_infos.get("debugOptions", "") \
-                            or "assert" in sub_operater_infos.get("debugOptions", "")
-                self.with_sync_all: bool = sub_operater_infos.get('sub_op_with_sync_all', False)
-                # disable timestamp until GE support printf assert
-                if self.timestamp_option == True:
-                    self.debug_option: str = sub_operater_infos["debugOptions"]
-                    self.debug_size: int = sub_operater_infos["debugBufSize"]
-                self.kernel_params: list = \
-                    [param + f"_{self.index}" for param in sub_operater_infos["sub_operator_params"]]
-                self.early_start_set_flag = sub_operater_infos['sub_operator_early_start_set_flag']
-                self.early_start_wait_flag = sub_operater_infos['sub_operator_early_start_wait_flag']
-                if self.early_start_mode == SuperKernelEarlyStartMode.EarlyStartDisable \
-                    and (self.early_start_set_flag or self.early_start_wait_flag):
-                    CommonUtility().ascendc_raise_python_err(ERR_CODE, \
+            self.task.init()
+            self.kernel_name_for_multi_stream: str = self.kernel_name + "_" + str(self.index)
+            # disable timestamp until GE support printf assert
+            self.kernel_params: list = \
+                [param + f"_{self.index}" for param in self.task.kernel_params_without_index]
+            if self.early_start_mode == SuperKernelEarlyStartMode.EarlyStartDisable \
+                and (self.early_start_set_flag or self.early_start_wait_flag):
+                CommonUtility().ascendc_raise_python_err(ERR_CODE, \
 (f"sub operator {self.kernel_name} early-start mode set:{self.early_start_set_flag}, \
 wait:{self.early_start_wait_flag}, donot match with super kernel early-start mode: False, please check whether sub\
 operator inherits super kernel opton."))
-                if self.split_mode_in_json is not None and self.split_mode_in_json != self.split_mode:
-                    CommonUtility().ascendc_raise_python_err(ERR_CODE, \
+            if self.split_mode_in_json is not None and self.split_mode_in_json != self.split_mode:
+                CommonUtility().ascendc_raise_python_err(ERR_CODE, \
 (f"sub operator {self.kernel_name} split_mode: {self.split_mode_in_json}, \
 donot match with super kernel split_mode: {self.split_mode} please check whether sub\
 operator inherits super kernel opton."))
