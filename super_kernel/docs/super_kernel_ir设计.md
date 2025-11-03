@@ -45,14 +45,13 @@ sk.launch(stream, argstable)
 
 `argstable` 需要由调用方自行组装。布局规则为：申请一段连续内存，按照每条流中子任务的出现顺序依次拼接各个子任务的参数表；当存在多条流时，先排列最早创建的流上的全部子任务，再追加后续流的子任务参数。
 
-SuperKernel 会按照子任务 JSON 内的 `sub_operator_params` 字段解释该任务的参数表布局，例如：
+`argstable` 排列规则：
 
-```json
-"sub_operator_params": [
-    "x_in__",
-    "y_out_",
-    "workspace"
-]
-```
+| 内存中的字段 | 说明 | 来源 |
+|------------|-----|------|
+| kernel_params | 子任务 kernel 的输入、输出、workspace 地址 | 子任务 JSON 内的 `sub_operator_params` 字段 |
+| extra_kerel_params/dynamic_op | 可选，当 op 需要 tiling key 才可 launch 时，有该字段，该字段有三个 8 字节，分别是：key, block_dim, wait_lock_index | |
+| extra_kernel_params/notify | 可选，当 op 需要唤醒其他 op 时，有该字段 | |
+| extra_kernel_params/wait | 可选，当 op 需要被其他 op 唤醒时，有该字段 | |
 
 上述示例表示该子任务的 `argstable` 由 3 个 `uint64_t` 组成，依次为 `x` 输入地址、`y` 输出地址和 `workspace` 地址。
