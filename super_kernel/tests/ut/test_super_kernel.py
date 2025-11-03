@@ -28,6 +28,7 @@ GLODEN_FILE_PATH = os.path.join(FILE_PATH, "./golden")
 
 from utils import validate_codegen_output, validate_compile_options, compare_files
 from superkernel.super_kernel import *
+from superkernel.ir import AscComputeTask
 
 sub_op_add_json = {
     "binFileName": "te_op_add",
@@ -101,11 +102,7 @@ class TestSuperKernel:
                             assert compare_files(code_gen_path, gloden_code_path)
 
     def test_gen_early_start_config_pre_op_is_aiv(self):
-        info_dict = {
-            "bin_path": "",
-            "json_path": "",
-            "kernel_name": "add"
-        }
+        info_dict = AscComputeTask("", "").to_json()
         with mock.patch("json.load", return_value=sub_op_add_json):
             pre_sub_operator = SubOperatorInfos(0, info_dict, 0, {})
             sub_operator = SubOperatorInfos(0, info_dict, 0, {})
@@ -129,11 +126,7 @@ class TestSuperKernel:
             assert gen_early_start_config(pre_sub_operator, sub_operator) == "g_super_kernel_early_start_config = 6;\n"
 
     def test_gen_early_start_config_pre_op_is_aic(self):
-        info_dict = {
-            "bin_path": "",
-            "json_path": "",
-            "kernel_name": "add"
-        }
+        info_dict = AscComputeTask("", "").to_json()
         with mock.patch("json.load", return_value=sub_op_add_json):
             pre_sub_operator = SubOperatorInfos(0, info_dict, 0, {})
             sub_operator = SubOperatorInfos(0, info_dict, 0, {})
@@ -157,11 +150,7 @@ class TestSuperKernel:
             assert gen_early_start_config(pre_sub_operator, sub_operator) == "g_super_kernel_early_start_config = 2;\n"
 
     def test_gen_early_start_config_pre_op_is_mix(self):
-        info_dict = {
-            "bin_path": "",
-            "json_path": "",
-            "kernel_name": "add"
-        }
+        info_dict = AscComputeTask("", "").to_json()
         with mock.patch("json.load", return_value=sub_op_add_json):
             pre_sub_operator = SubOperatorInfos(0, info_dict, 0, {})
             sub_operator = SubOperatorInfos(0, info_dict, 0, {})
@@ -185,11 +174,7 @@ class TestSuperKernel:
             assert gen_early_start_config(pre_sub_operator, sub_operator) == "g_super_kernel_early_start_config = 10;\n"
 
     def test_gen_early_start_config_pre_op_raise(self):
-        info_dict = {
-            "bin_path": "",
-            "json_path": "",
-            "kernel_name": "add"
-        }
+        info_dict = AscComputeTask("", "").to_json()
         with mock.patch("json.load", return_value=sub_op_add_json):
             pre_sub_operator = SubOperatorInfos(0, info_dict, 0, {})
             sub_operator = SubOperatorInfos(0, info_dict, 0, {})
@@ -281,11 +266,7 @@ wait_flag_dev(AscendC::SYNC_AIV_ONLY_ALL);
         kernel_info = {
             "op_list": [],
         }
-        info_dict = {
-            "bin_path": "",
-            "json_path": "",
-            "kernel_name": "add"
-        }
+        info_dict = AscComputeTask("", "").to_json()
         with mock.patch("json.load", return_value=sub_op_add_json):
             super_operator = SuperOperatorInfos(kernel_info, "test_gen_inter_ops_barrier")
             pre_sub_operator = SubOperatorInfos(0, info_dict, 0, {})

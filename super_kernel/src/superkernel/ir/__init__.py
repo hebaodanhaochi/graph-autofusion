@@ -96,3 +96,9 @@ class AscComputeTask:
             self._kernel_params_without_index = tuple(data["sub_operator_params"])
             self._early_start_set_flag = data['sub_operator_early_start_set_flag']
             self._early_start_wait_flag = data['sub_operator_early_start_wait_flag']
+    
+    def to_json(self) -> dict:
+        return {
+            "bin_path": self.bin_path,
+            "json_path": self.json_path
+        }
