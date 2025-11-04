@@ -54,3 +54,65 @@ sk.launch(stream, argstable)
 | extra_kernel_params/notify | 可选，当 op 需要唤醒其他 op 时，有该字段 | |
 | extra_kernel_params/wait | 可选，当 op 需要被其他 op 唤醒时，有该字段 | |
 
+## 底层 Graph IR 概念和表达
+
+与前述底层 IR 相比，底层 Graph IR 聚焦于以流为载体的图结构表达，强调子算子间的连边关系和内存约束。
+
+### 概念
+
+- 子算子（`subkernel`）：流上的一个子算子节点，包含两类信息：其一是算子的执行实体（二进制 `bin` 及对应的 `argstable` 拼装方式）；其二是图属性，包括连边关系、输入输出内存尺寸以及内存复用关系。
+- CANN 可编译子算子（`CANN Compilable subkernel`）：符合 CANN 编译规范的子算子。此类节点以编译入口脚本及编译选项替代预生成的二进制信息，其余图属性与标准 `subkernel` 相同。
+
+### 表达示例
+
+```python
+from superkernel.ir import GraphSuperKernel as Gsk
+
+sk = Gsk()
+stream = sk.create_stream(0)
+
+i0 = sk.create_input(0, 224 * 224 * 2)  # index, size
+i1 = sk.create_input(1, 224 * 224 * 2)
+
+abs = CannCompilableSubKernel(compiler="/path/to/abs.py")(
+    stream, inputs=(i0, ), outputs_sizes=(224 * 224 * 2, )
+)
+
+add = CannCompilableSubKernel(compiler="/path/to/add.py")(
+    stream, inputs=(abs, i1), output_sizes=(224 * 224 * 2,)
+)
+mul = CannCompilableSubKernel(compiler="/path/to/mul.py")(
+    stream, inputs=(abs, i1), output_sizes=(224 * 224 * 2,)
+)
+sub = CannCompilableSubKernel(compiler="/path/to/sub.py")(
+    stream, inputs=(add, mul), output_sizes=(224 * 224 * 2,)
+)
+
+sk.set_output(0, sub)
+```
+
+Graph IR 在编译阶段即可推导完整的 `argstable` 布局，因此在运行时仅需提供输入输出地址：
+
+```python
+sk.compile()
+ws_addrs = [alloc(ws_size) for ws_size in sk.workspace_sizes]
+sk.launch(stream, inputs=(i0_addr, i1_addr), outputs=(o0_addr,), workspaces=ws_addrs)
+```
+
+在编译之前，可以计算并指定内存复用关系：
+
+```python
+sub.reuse(abs)  # sub 复用 abs 的内存
+```
+
+也可以在构图时直接指定内存复用关系：
+
+```python
+# ... 前面的构图代码相同
+
+sub = CannCompilableSubKernel(compiler="/path/to/sub.py")(
+    stream, inputs=(add, mul), output_sizes=(224 * 224 * 2,), outs=(abs, )
+)
+
+# ... 后面的构图代码相同
+```
