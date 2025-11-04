@@ -25,6 +25,7 @@ sys.path.append(UTILS_FILE_PATH)
 SUPER_KERNEL_PATH = os.path.join(FILE_PATH, "../../src")
 sys.path.append(SUPER_KERNEL_PATH)
 GLODEN_FILE_PATH = os.path.join(FILE_PATH, "./golden")
+KERNEL_META_PATH = os.path.join(FILE_PATH, "../generated")
 
 from utils import validate_codegen_output, validate_compile_options, compare_files
 from superkernel.super_kernel import *
@@ -85,20 +86,21 @@ class TestSuperKernel:
             with mock.patch("json.load", return_value=sub_op_add_json):
                 with mock.patch("subprocess.run"):
                     with mock.patch.object(CommonUtility, 'is_support_super_kernel', return_value = True):
-                        with mock.patch("superkernel.super_kernel.super_kernel_compile"):
-                            kernel_info = {
-                                "op_list": [
-                                    {
-                                        "bin_path": "",
-                                        "json_path": "",
-                                        "kernel_name": "add"
-                                    }],
-                            }
-                            super_kernel_optype = "test_add"
-                            compile(kernel_info, super_kernel_optype)
-                            code_gen_path = os.path.join(CommonUtility.get_kernel_meta_dir(), super_kernel_optype + "kernel.cpp")
-                            gloden_code_path = os.path.join(GLODEN_FILE_PATH, super_kernel_optype + "kernel.cpp")
-                            assert compare_files(code_gen_path, gloden_code_path)
+                        with mock.patch.object(CommonUtility, 'get_kernel_meta_dir', return_value = KERNEL_META_PATH):
+                            with mock.patch("superkernel.super_kernel.super_kernel_compile"):
+                                kernel_info = {
+                                    "op_list": [
+                                        {
+                                            "bin_path": "",
+                                            "json_path": "",
+                                            "kernel_name": "add"
+                                        }],
+                                }
+                                super_kernel_optype = "test_add"
+                                compile(kernel_info, super_kernel_optype)
+                                code_gen_path = os.path.join(CommonUtility.get_kernel_meta_dir(), super_kernel_optype + "kernel.cpp")
+                                gloden_code_path = os.path.join(GLODEN_FILE_PATH, super_kernel_optype + "kernel.cpp")
+                                assert compare_files(code_gen_path, gloden_code_path)
 
     def test_gen_early_start_config_pre_op_is_aiv(self):
         info_dict = {
