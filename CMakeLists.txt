@@ -8,11 +8,13 @@
 # ======================================================================================================================
 
 cmake_minimum_required(VERSION 3.16.0)
-project(graph-autofusion)
 
-SET(CMAKE_C_COMPILER_WORKS TRUE)
-SET(CMAKE_CXX_COMPILER_WORKS TRUE)
+# By default, `project()` will check if the C/C++compiler is working,
+# which can be disabled by `SET(CMAKE_xxx_COMPILER_WORKS TRUE)` 
+SET(CMAKE_C_COMPILER_WORKS TRUE) # This line must be placed before `project()`.
+SET(CMAKE_CXX_COMPILER_WORKS TRUE) # This line must be placed before `project()`.
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
+project(graph-autofusion)
 
 if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
     message(STATUS "Build graph_autofusion with dependency cann pkgs installed")
