@@ -85,8 +85,8 @@ class TestSuperKernel:
         with mock.patch("builtins.open", new_callable=mock.mock_open, read_data="{}"):
             with mock.patch("json.load", return_value=sub_op_add_json):
                 with mock.patch("subprocess.run"):
-                    with mock.patch.object(CommonUtility, 'is_support_super_kernel', return_value = True):
-                        with mock.patch.object(CommonUtility, 'get_kernel_meta_dir', return_value = KERNEL_META_PATH):
+                    with mock.patch.object(CommonUtility, 'is_support_super_kernel', return_value=True):
+                        with mock.patch.object(CommonUtility, 'get_kernel_meta_dir', return_value=KERNEL_META_PATH):
                             with mock.patch("superkernel.super_kernel.super_kernel_compile"):
                                 kernel_info = {
                                     "op_list": [
