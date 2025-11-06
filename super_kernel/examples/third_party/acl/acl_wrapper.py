@@ -1,3 +1,15 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+# ----------------------------------------------------------------------------------------------------------------------
+# Copyright (c) 2025 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and contiditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+# ----------------------------------------------------------------------------------------------------------------------
+
 import ctypes
 import os
 from typing import Type, Any, Tuple
@@ -260,6 +272,22 @@ class RuntimeLibrary(SharedLibrary):
     def _define_enums(self):
         """定义Runtime相关枚举类型"""
 
+        class rtDevBinary_t(ctypes.Structure):
+            """rtDevBinary_t结构体定义"""
+            _fields_ = [
+                ("magic", ctypes.c_uint32),  # magic number
+                ("version", ctypes.c_uint32),  # version of binary
+                ("data", ctypes.c_void_p),  # binary data
+                ("length", ctypes.c_uint64)  # binary length
+            ]
+        class rtFuncModeType:
+            FUNC_MODE_NORMAL = 0
+            FUNC_MODE_PCTRACE_USERPROFILE_RECORDLOOP = 1
+            FUNC_MODE_PCTRACE_USERPROFILE_SKIPLOOP = 2
+            FUNC_MODE_PCTRACE_CYCLECNT_RECORDLOOP = 3
+            FUNC_MODE_PCTRACE_CYCLECNT_SKIPLOOP = 4
+            FUNC_MODE_BUTT = 5
+
         class rtArgsEx_t(ctypes.Structure):
             """rtArgsEx_t结构体定义"""
             _fields_ = [
@@ -311,15 +339,50 @@ class RuntimeLibrary(SharedLibrary):
                 ("rev", ctypes.c_uint8 * 3),  # 保留字段
                 ("localMemorySize", ctypes.c_uint32)  # 本地内存大小
             ]
-        self.aclrt_args_ex = rtArgsEx_t
-        self.aclrt_sm_data = rtSmData_t
-        self.aclrt_sm_desc = rtSmDesc_t
-        self.aclrt_task_cfg_info = rtTaskCfgInfo_t
+        self.rt_dev_binary = rtDevBinary_t
+        self.rt_func_mode_type = rtFuncModeType
+        self.rt_args_ex = rtArgsEx_t
+        self.rt_sm_data = rtSmData_t
+        self.rt_sm_desc = rtSmDesc_t
+        self.rt_task_cfg_info = rtTaskCfgInfo_t
 
     def _bind_functions(self):
         """绑定Runtime相关函数"""
+        self.rtDevBinaryRegister = self.bind_function(
+            "rtDevBinaryRegister",
+            [
+                ctypes.POINTER(self.rt_dev_binary),  # const rtDevBinary_t *bin
+                ctypes.POINTER(ctypes.c_void_p)  # void **hdl
+            ],
+            ctypes.c_int,  # 返回rtError_t
+            "注册算子二进制，返回错误码，RT_ERROR_NONE表示成功"
+        )
+
+        self.rtFunctionRegister = self.bind_function(
+            "rtFunctionRegister",
+            [
+                ctypes.c_void_p,  # void *binHandle
+                ctypes.c_void_p,  # const void *stubFunc
+                ctypes.POINTER(ctypes.c_char),  # const char_t *stubName
+                ctypes.c_void_p,  # const void *kernelInfoExt
+                ctypes.c_uint32  # uint32_t funcMode
+            ],
+            ctypes.c_int,  # 返回rtError_t
+            "注册设备函数，返回错误码，RT_ERROR_NONE表示成功"
+        )
+
+        self.rtGetFunctionByName = self.bind_function(
+                "rtGetFunctionByName",
+                [
+                    ctypes.POINTER(ctypes.c_char),  # const char_t *stubName
+                    ctypes.POINTER(ctypes.c_void_p)  # void **stubFunc
+                ],
+                ctypes.c_int,  # 返回rtError_t
+                "根据函数名查找device上算子执行函数，返回错误码，RT_ERROR_NONE表示成功"
+            )
+
         # 绑定rtsLaunchKernelWithConfig函数
-        self.aclrtLaunchKernelWithConfig = self.bind_function(
+        self.rtLaunchKernelWithConfig = self.bind_function(
             "rtsLaunchKernelWithConfig",
             [
                 ctypes.c_void_p,  # rtFuncHandle funcHandle
@@ -334,39 +397,49 @@ class RuntimeLibrary(SharedLibrary):
         )
 
         # 绑定rtKernelLaunchWithFlagV2函数
-        self.aclrtKernelLaunchWithFlagV2 = self.bind_function(
+        self.rtKernelLaunchWithFlagV2 = self.bind_function(
             "rtKernelLaunchWithFlagV2",
             [
                 ctypes.c_void_p,  # const void *stubFunc
                 ctypes.c_uint32,  # uint32_t blockDim
-                ctypes.POINTER(self.aclrt_args_ex),  # rtArgsEx_t *argsInfo
-                ctypes.POINTER(self.aclrt_sm_desc),  # rtSmDesc_t *smDesc
+                ctypes.POINTER(self.rt_args_ex),  # rtArgsEx_t *argsInfo
+                ctypes.POINTER(self.rt_sm_desc),  # rtSmDesc_t *smDesc
                 ctypes.c_void_p,  # rtStream_t stm
                 ctypes.c_uint32,  # uint32_t flags
-                ctypes.POINTER(self.aclrt_task_cfg_info)  # const rtTaskCfgInfo_t *cfgInfo
+                ctypes.POINTER(self.rt_task_cfg_info)  # const rtTaskCfgInfo_t *cfgInfo
             ],
             ctypes.c_int,  # 返回rtError_t
             "启动内核到设备，返回错误码，RT_ERROR_NONE表示成功"
         )
 
+        """注销算子二进制，返回错误码，RT_ERROR_NONE表示成功"""
+        self.rtDevBinaryUnRegister = self.bind_function(
+            "rtDevBinaryUnRegister",
+            [
+                ctypes.c_void_p  # void *hdl
+            ],
+            ctypes.c_int,  # 返回rtError_t
+            "注销算子二进制，返回错误码，RT_ERROR_NONE表示成功"
+        )
+
+
 
 class ACLWrapper:
-    """ACL接口封装入口，聚合所有库的功能"""
+    """ACL接口封装入口，主要用于封装Runtime接口以及acl接口，后续如果runtime接口通过acl暴露，可以做到外层脚本侧不感知"""
 
     def __init__(self):
         # 初始化各个共享库
         self.ascend_cl = AscendCLLibrary()
         self.runtime = RuntimeLibrary()
 
-        # 暴露结构体类型
-        self.aclrt_args_ex = self.runtime.aclrt_args_ex
-        self.aclrt_sm_desc = self.runtime.aclrt_sm_desc
-        self.aclrt_task_cfg_info = self.runtime.aclrt_task_cfg_info
+        self.aclrt_dev_binary = self.runtime.rt_dev_binary
+        self.aclrt_func_mode_type = self.runtime.rt_func_mode_type
+        self.aclrt_args_ex = self.runtime.rt_args_ex
+        self.aclrt_sm_desc = self.runtime.rt_sm_desc
+        self.rt_task_cfg_info = self.runtime.rt_task_cfg_info
 
-        # 暴露常用的常量
         self.ACL_SUCCESS = self.ascend_cl.ACL_SUCCESS
 
-        # 暴露常用的枚举
         self.aclmdl_ri_capture_mode = self.ascend_cl.aclmdl_ri_capture_mode
         self.aclmdl_ri_capture_status = self.ascend_cl.aclmdl_ri_capture_status
         self.aclmdl_ri = self.ascend_cl.aclmdl_ri
@@ -489,6 +562,19 @@ class ACLWrapper:
         model_ri_ptr = ctypes.cast(model_ri, ctypes.c_void_p) if model_ri else None
         return self.ascend_cl.aclmdlRIDestroy(model_ri_ptr)
 
+    def aclrt_dev_binary_register(self, binary_ptr, handle):
+        """算子二进制注册到device"""
+        return self.runtime.rtDevBinaryRegister(binary_ptr, handle)
+
+    def aclrt_function_register(self, bin_handle, stub_func, stub_name, kernel_info_ext, func_mode):
+        """注册内核"""
+        stub_func_ptr = ctypes.cast(stub_func, ctypes.c_void_p) if stub_func else None
+        return self.runtime.rtFunctionRegister(bin_handle, stub_func_ptr, stub_name, kernel_info_ext, func_mode)
+
+    def aclrt_get_function_by_name(self, stub_name, stub_func):
+        """根据函数名字获取函数句柄"""
+        return self.runtime.rtGetFunctionByName(stub_name, stub_func)
+
     # 封装rtsLaunchKernelWithConfig函数
     def aclrt_launch_kernel_with_config(self, func_handle, block_dim, stream, cfg, args_handle, reserve=None):
         """启动内核函数"""
@@ -498,7 +584,7 @@ class ACLWrapper:
         args_handle_ptr = ctypes.cast(args_handle, ctypes.c_void_p) if args_handle else None
         reserve_ptr = ctypes.cast(reserve, ctypes.c_void_p) if reserve else None
 
-        return self.runtime.aclrtLaunchKernelWithConfig(
+        return self.runtime.rtLaunchKernelWithConfig(
             func_handle_ptr,
             ctypes.c_uint32(block_dim),
             stream_ptr,
@@ -518,10 +604,10 @@ class ACLWrapper:
             raise TypeError(f"args_info必须是{self.aclrt_args_ex.__name__}类型的实例")
         if not isinstance(sm_desc, self.aclrt_sm_desc) and sm_desc is not None:
             raise TypeError(f"sm_desc必须是{self.aclrt_sm_desc.__name__}类型的实例或None")
-        if not isinstance(cfg_info, self.aclrt_task_cfg_info) and cfg_info is not None:
-            raise TypeError(f"cfg_info必须是{self.aclrt_task_cfg_info.__name__}类型的实例或None")
+        if not isinstance(cfg_info, self.rt_task_cfg_info) and cfg_info is not None:
+            raise TypeError(f"cfg_info必须是{self.rt_task_cfg_info.__name__}类型的实例或None")
 
-        return self.runtime.aclrtKernelLaunchWithFlagV2(
+        return self.runtime.rtKernelLaunchWithFlagV2(
             stub_func_ptr,
             ctypes.c_uint32(block_dim),
             ctypes.byref(args_info) if args_info else None,
@@ -531,5 +617,8 @@ class ACLWrapper:
             ctypes.byref(cfg_info) if cfg_info else None
         )
 
-# 创建单例实例，方便用户导入使用
+    def aclrt_dev_binary_unregister(self, binary_handle):
+        """算子二进制卸载"""
+        return self.runtime.rtDevBinaryUnRegister(binary_handle)
+
 acl = ACLWrapper()
