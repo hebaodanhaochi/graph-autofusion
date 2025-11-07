@@ -11,6 +11,9 @@
 # ----------------------------------------------------------------------------------------------------------------------
 
 import ctypes
+import os
+import json
+
 def print_float_array_ptr(float_array_ptr, count=None):
     """
     打印float数组指针指向的数据
@@ -65,6 +68,37 @@ def read_binary_file_to_buffer(file_path):
 
     return c_pointer.value, file_size
 
+def read_compiled_op_json(json_path):
+    """
+    解析算子.json文件
+
+    Args:
+        json_path (str): JSON文件路径
+
+    Returns:
+        dict: 解析后的JSON数据
+
+    Raises:
+        FileNotFoundError: 当文件不存在时
+        json.JSONDecodeError: 当JSON格式错误时
+    """
+    try:
+        # 检查文件是否存在
+        if not os.path.exists(json_path):
+            raise FileNotFoundError(f"文件不存在: {json_path}")
+
+        # 读取并解析JSON文件
+        with open(json_path, 'r', encoding='utf-8') as f:
+            json_data = json.load(f)
+
+        return json_data
+
+    except json.JSONDecodeError as e:
+        print(f"JSON解析错误: {e}")
+        raise
+    except Exception as e:
+        print(f"读取文件时发生错误: {e}")
+        raise
 
 # buffer, size = read_binary_file_to_buffer("/home/zhanjun/File/Graph-autofusion/graph-autofusion/super_kernel/tests/generated/20251105T155934_958202/subkernel_IsInf_Default/kernel_meta/is_inf.o")
 # c_pointer = ctypes.cast(buffer, ctypes.c_void_p)
