@@ -436,7 +436,7 @@ class ACLWrapper:
         self.aclrt_func_mode_type = self.runtime.rt_func_mode_type
         self.aclrt_args_ex = self.runtime.rt_args_ex
         self.aclrt_sm_desc = self.runtime.rt_sm_desc
-        self.rt_task_cfg_info = self.runtime.rt_task_cfg_info
+        self.aclrt_task_cfg_info = self.runtime.rt_task_cfg_info
 
         self.ACL_SUCCESS = self.ascend_cl.ACL_SUCCESS
 
@@ -568,8 +568,7 @@ class ACLWrapper:
 
     def aclrt_function_register(self, bin_handle, stub_func, stub_name, kernel_info_ext, func_mode):
         """注册内核"""
-        stub_func_ptr = ctypes.cast(stub_func, ctypes.c_void_p) if stub_func else None
-        return self.runtime.rtFunctionRegister(bin_handle, stub_func_ptr, stub_name, kernel_info_ext, func_mode)
+        return self.runtime.rtFunctionRegister(bin_handle, stub_func, stub_name, kernel_info_ext, func_mode)
 
     def aclrt_get_function_by_name(self, stub_name, stub_func):
         """根据函数名字获取函数句柄"""
@@ -604,8 +603,8 @@ class ACLWrapper:
             raise TypeError(f"args_info必须是{self.aclrt_args_ex.__name__}类型的实例")
         if not isinstance(sm_desc, self.aclrt_sm_desc) and sm_desc is not None:
             raise TypeError(f"sm_desc必须是{self.aclrt_sm_desc.__name__}类型的实例或None")
-        if not isinstance(cfg_info, self.rt_task_cfg_info) and cfg_info is not None:
-            raise TypeError(f"cfg_info必须是{self.rt_task_cfg_info.__name__}类型的实例或None")
+        if not isinstance(cfg_info, self.aclrt_task_cfg_info) and cfg_info is not None:
+            raise TypeError(f"cfg_info必须是{self.aclrt_task_cfg_info.__name__}类型的实例或None")
 
         return self.runtime.rtKernelLaunchWithFlagV2(
             stub_func_ptr,
