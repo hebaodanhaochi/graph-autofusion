@@ -17,7 +17,8 @@ import ctypes
 sys.path.append(os.path.join(os.path.dirname(__file__), '..'))
 
 from third_party.acl.acl_wrapper import acl
-from utils import print_float_array_ptr, write_data_to_host_memory, read_binary_file_to_buffer, read_compiled_op_json
+from utils import print_float_array_ptr, write_data_to_host_memory, read_binary_file_to_buffer, read_compiled_op_json, \
+    kernelResult, compile_superkernel
 
 DEVICE_ID = 0
 BINARY_PATH = "./"
@@ -32,9 +33,6 @@ MAGIC_MAPPING = {
     "RT_DEV_BINARY_MAGIC_ELF_AICUBE": 0x41494343
 }
 
-def compile_superkernel():
-    return "is_inf_tvmbin", "is_inf_tvmbin"
-
 
 if __name__ == '__main__':
     # 1. 初始化 ACL
@@ -48,10 +46,10 @@ if __name__ == '__main__':
     assert ret == acl.ACL_SUCCESS, f"aclrt_create_stream failed, ret: {ret}"
 
     # 2. 编译superkernel
-    bin_path, json_path = compile_superkernel()
+    kernel_result = compile_superkernel()
 
     # 3. 读取算子json脚本
-    kernel_info_json_data = read_compiled_op_json(json_path)
+    kernel_info_json_data = read_compiled_op_json(kernel_result.json())
 
     # 4. 准备输入数据
     size = 1024 * 4
@@ -81,8 +79,7 @@ if __name__ == '__main__':
         assert ret == acl.ACL_SUCCESS, f"aclrt_malloc_align32 failed, ret: {ret}"
 
     # 7. 算子加载
-    binFileName = kernel_info_json_data.get("binFileName", "")
-    c_pointer, size = read_binary_file_to_buffer(os.path.join(BINARY_PATH, binFileName + ".o"))
+    c_pointer, size = read_binary_file_to_buffer(kernel_result.o())
     magic_str = kernel_info_json_data.get("magic")
     magic_value = MAGIC_MAPPING.get(magic_str)
     dev_op_binary = acl.aclrt_dev_binary(magic_value, 1, c_pointer, size)
