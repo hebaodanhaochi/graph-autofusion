@@ -80,7 +80,7 @@ class TestSuperKernel:
     def teardown_method(self):
         print(f"--------------TearDown-------------")
 
-    def test_super_kernel_sub_op_add_compile(self):
+    def test_super_kernel_sub_op_add_compile(self, tmp_dir):
         with mock.patch("builtins.open", new_callable=mock.mock_open, read_data="{}"):
             with mock.patch("json.load", return_value=sub_op_add_json):
                 with mock.patch("subprocess.run"):
