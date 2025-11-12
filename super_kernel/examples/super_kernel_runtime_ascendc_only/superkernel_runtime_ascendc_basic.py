@@ -13,26 +13,20 @@
 import os
 import sys
 import ctypes
-
-sys.path.append(os.path.join(os.path.dirname(__file__), '..'))
-
-from third_party.acl.acl_wrapper import acl
-from utils import print_float_array_ptr, write_data_to_host_memory, read_binary_file_to_buffer, read_compiled_op_json, \
-    kernelResult, compile_superkernel
+from typing import List
+from utils import print_float_array_ptr, write_data_to_host_memory, read_binary_file_to_buffer, \
+    allocat_memory_with_reuse, free_all_memorys
+from compile_sk import compile_superkernel, compile_subkernel
+from super_kernel.examples.third_party.acl.acl_wrapper import acl
 
 DEVICE_ID = 0
-BINARY_PATH = "./"
-# Magic值映射字典
-MAGIC_MAPPING = {
-    "RT_DEV_BINARY_MAGIC_PLAIN": 0xabceed50,
-    "RT_DEV_BINARY_MAGIC_PLAIN_AICPU": 0xabceed51,
-    "RT_DEV_BINARY_MAGIC_PLAIN_AIVEC": 0xabceed52,
-    "RT_DEV_BINARY_MAGIC_ELF": 0x43554245,
-    "RT_DEV_BINARY_MAGIC_ELF_AICPU": 0x41415243,
-    "RT_DEV_BINARY_MAGIC_ELF_AIVEC": 0x41415246,
-    "RT_DEV_BINARY_MAGIC_ELF_AICUBE": 0x41494343
-}
-
+"""
+ScopeScope:
+    in1 = input1()
+    in2 = input2()
+    out1 = pow(in1, 2)
+    out2 = isinf(out1)
+"""
 
 if __name__ == '__main__':
     # 1. 初始化 ACL
@@ -45,43 +39,47 @@ if __name__ == '__main__':
     ret, stream = acl.aclrt_create_stream()
     assert ret == acl.ACL_SUCCESS, f"aclrt_create_stream failed, ret: {ret}"
 
-    # 2. 编译superkernel
-    kernel_result = compile_superkernel()
+    # 编译
+    # 2.0 编译subkernel
+    sub_kernels = compile_subkernel()
+    # 2.1 设置输入输出内存复用关系
+    assert len(sub_kernels) == 2, "sub_kernels should contain 2 subkernels"
+    sub_kernels[0].set_input("in1", "in2")
+    sub_kernels[0].set_output("out1")
+    sub_kernels[1].set_input("out1")
+    sub_kernels[1].set_output("out2")
+    # 2.2 编译superkernel
+    super_kernel_result = compile_superkernel(sub_kernels)
+    # 2.3 设置superkernel的输出为subkernel[1]的输出
+    super_kernel_result.output = sub_kernels[1].output
 
-    # 3. 读取算子json脚本
-    kernel_info_json_data = read_compiled_op_json(kernel_result.json())
-
-    # 4. 准备输入数据
+    # 3. 准备输入数据, 申请子kernel的输入输出内存
     size = 1024 * 4
     ret, host_ptr = acl.aclrt_malloc_host(size)
     assert ret == acl.ACL_SUCCESS, f"aclrt_malloc_host failed, ret: {ret}"
-
     float_array_ptr = write_data_to_host_memory(host_ptr, size)
 
-    ret, device_ptr_in = acl.aclrt_malloc_align32(size, acl.aclrt_mem_malloc_policy.ACL_MEM_MALLOC_HUGE_FIRST)
-    assert ret == acl.ACL_SUCCESS, f"aclrt_malloc_align32 failed, ret: {ret}"
+    for sub_kernel in sub_kernels:
+        for input in sub_kernel.input:
+            ret, addr = allocat_memory_with_reuse(size, input)
+            assert ret == acl.ACL_SUCCESS, f"allocat_memory_with_reuse failed, ret: {ret}"
+            ret = acl.aclrt_memcpy_async(addr, size, host_ptr, size, acl.aclrt_memcpy_kind.ACL_MEMCPY_HOST_TO_DEVICE, stream)
+            assert ret == acl.ACL_SUCCESS, f"aclrt_memcpy_async failed, ret: {ret}"
+            sub_kernel.input_addr.append(addr)
 
-    ret = acl.aclrt_memcpy_async(device_ptr_in, size, host_ptr, size, acl.aclrt_memcpy_kind.ACL_MEMCPY_HOST_TO_DEVICE, stream)
-    assert ret == acl.ACL_SUCCESS, f"aclrt_memcpy_async failed, ret: {ret}"
+        for output in sub_kernel.output:
+            ret, addr = allocat_memory_with_reuse(size, output)
+            assert ret == acl.ACL_SUCCESS, f"allocat_memory_with_reuse failed, ret: {ret}"
+            sub_kernel.output_addr.append(addr)
 
-    # 5. 申请输出内存
-    ret, device_ptr_out = acl.aclrt_malloc_align32(size, acl.aclrt_mem_malloc_policy.ACL_MEM_MALLOC_HUGE_FIRST)
-    assert ret == acl.ACL_SUCCESS, f"aclrt_malloc_align32 failed, ret: {ret}"
+        for ws_size in sub_kernel.workspaces_size():
+            ret, addr = acl.aclrt_malloc_align32(ws_size, acl.aclrt_mem_malloc_policy.ACL_MEM_MALLOC_HUGE_FIRST)
+            assert ret == acl.ACL_SUCCESS, f"aclrt_malloc_align32 failed, ret: {ret}"
+            sub_kernel.workspaces_addr.append(addr)
 
-    # 6. 申请workspace内存
-    workspace = kernel_info_json_data.get('workspace', {})
-    workspace_num = workspace.get('num', 0)
-    workspace_size = workspace.get('size', [0] * workspace_num)
-    workspace_addr_array = (ctypes.c_void_p * workspace_num)()
-
-    for i in range(workspace_num):
-        ret, workspace_addr_array[i] = acl.aclrt_malloc_align32(workspace_size[i], acl.aclrt_mem_malloc_policy.ACL_MEM_MALLOC_HUGE_FIRST)
-        assert ret == acl.ACL_SUCCESS, f"aclrt_malloc_align32 failed, ret: {ret}"
-
-    # 7. 算子加载
-    c_pointer, size = read_binary_file_to_buffer(kernel_result.o())
-    magic_str = kernel_info_json_data.get("magic")
-    magic_value = MAGIC_MAPPING.get(magic_str)
+    # 4. 算子加载
+    c_pointer, size = read_binary_file_to_buffer(super_kernel_result.o())
+    magic_value = super_kernel_result.magic_number()
     dev_op_binary = acl.aclrt_dev_binary(magic_value, 1, c_pointer, size)
 
     # 创建句柄指针（二级指针）
@@ -90,15 +88,15 @@ if __name__ == '__main__':
     ret = acl.aclrt_dev_binary_register(ctypes.byref(dev_op_binary), hdl_ptr)
     assert ret == acl.ACL_SUCCESS, f"aclrt_dev_binary_register failed, ret: {ret}"
 
-    stub_func = kernel_info_json_data.get("kernelName", "is_inf_tvmbin")
+    stub_func = super_kernel_result.binary_file_name()
     stub_func_buf = ctypes.create_string_buffer(stub_func.encode('utf-8'))
     stub_func_ptr = ctypes.cast(stub_func_buf, ctypes.POINTER(ctypes.c_void_p))
 
-    stub_name = kernel_info_json_data.get("kernelName", "is_inf_tvmbin")
+    stub_name = super_kernel_result.binary_file_name()
     stub_name_buf = ctypes.create_string_buffer(stub_name.encode('utf-8'))
     stub_name_ptr = ctypes.cast(stub_name_buf, ctypes.POINTER(ctypes.c_char))
 
-    kernel_info_ext = kernel_info_json_data.get("kernelName", "is_inf_tvmbin")
+    kernel_info_ext = super_kernel_result.kernel_name()
     kernel_info_ext_buf = ctypes.create_string_buffer(kernel_info_ext.encode('utf-8'))
     kernel_info_ext_ptr = ctypes.cast(kernel_info_ext_buf, ctypes.POINTER(ctypes.c_char))
 
@@ -110,15 +108,16 @@ if __name__ == '__main__':
     ret = acl.aclrt_get_function_by_name(stub_name_ptr, stub_func_ptr)
     assert ret == acl.ACL_SUCCESS, f"aclrt_get_function_by_name failed, ret: {ret}"
 
-    # 8. 算子Launch下发
-    block_dim = kernel_info_json_data.get('blockDim', 32)
-    # TODO: superkernel这个地方没发现parameters这个数组个数？
-    # input_output_size = len(kernel_info_json_data.get('parameters', 2))
-    input_output_num = 2
-    void_pp = ctypes.c_void_p * (input_output_num + workspace_num)
-    args_list = [device_ptr_in, device_ptr_out]
-    args_list.extend(workspace_addr_array[i] for i in range(workspace_num))
-    args_array = void_pp(*args_list)
+    # 5. 算子Launch下发
+    # TODO: BolckDim按照最大的来吗？
+    block_dim = super_kernel_result.block_dim()
+
+    args_list = []
+    for sub_kernel in sub_kernels:
+        args_list.extend(sub_kernel.input_addr)
+        args_list.extend(sub_kernel.output_addr)
+        args_list.extend(sub_kernel.workspaces_addr)
+    args_array = (ctypes.c_void_p * len(args_list))(*args_list)
 
     args_info = acl.aclrt_args_ex()
     args_info.args = ctypes.cast(args_array, ctypes.c_void_p)
@@ -133,12 +132,17 @@ if __name__ == '__main__':
     ret = acl.aclrt_kernel_launch_with_flag_v2(stub_func, block_dim, args_info, sm_desc, stream, flags, cfg_info)
     assert ret == acl.ACL_SUCCESS, f"aclrt_launch_function failed, ret: {ret}"
 
-    # 9. 算子结果获取
+    # 6. 算子结果获取
     ret = acl.aclrt_synchronize_stream(stream)
     assert ret == acl.ACL_SUCCESS, f"aclrt_synchronize_stream failed, ret: {ret}"
 
     ret, host_out_ptr = acl.aclrt_malloc_host(size)
     assert ret == acl.ACL_SUCCESS, f"aclrt_malloc_host_new failed, ret: {ret}"
+
+    # 获取superkernel的输出指针
+    sk_output = super_kernel_result.output
+    assert len(sk_output) == 1, f"superkernel should have 1 output, but got {len(sk_output)}"
+    device_ptr_out = allocat_memory_with_reuse(size, sk_output[0])
 
     ret = acl.aclrt_memcpy(host_out_ptr, size, device_ptr_out, size, acl.aclrt_memcpy_kind.ACL_MEMCPY_DEVICE_TO_HOST)
     assert ret == acl.ACL_SUCCESS, f"aclrt_memcpy failed, ret: {ret}"
@@ -146,15 +150,11 @@ if __name__ == '__main__':
     print_float_array_ptr(ctypes.cast(host_out_ptr, ctypes.POINTER(ctypes.c_float * (size // 4))))
 
 
-    # 10. 释放资源
+    # 7. 释放资源
+    free_all_memorys()
+
     ret = acl.aclrt_free(host_out_ptr)
     assert ret == acl.ACL_SUCCESS, f"aclrt_memcpy_async failed, ret: {ret}"
-
-    ret = acl.aclrt_free(device_ptr_out)
-    assert ret == acl.ACL_SUCCESS, f"aclrt_free failed, ret: {ret}"
-
-    ret = acl.aclrt_free(device_ptr_in)
-    assert ret == acl.ACL_SUCCESS, f"aclrt_free failed, ret: {ret}"
 
     ret = acl.aclrt_free(host_ptr)
     assert ret == acl.ACL_SUCCESS, f"aclrt_free failed, ret: {ret}"
@@ -170,3 +170,5 @@ if __name__ == '__main__':
 
     ret = acl.acl_finalize()
     assert ret == acl.ACL_SUCCESS, f"acl_finalize failed, ret: {ret}"
+
+    print("execute sample success")
