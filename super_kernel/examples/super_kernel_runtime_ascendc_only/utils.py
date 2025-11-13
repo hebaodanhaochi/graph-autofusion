@@ -11,8 +11,16 @@
 # ----------------------------------------------------------------------------------------------------------------------
 
 import ctypes
+import os
+import sys
+import contextlib
+from pathlib import Path
+from datetime import datetime
+import shutil
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from third_party.acl.acl_wrapper import acl
 
-def print_float_array_ptr(float_array_ptr, count=None):
+def print_float_array_ptr(float_array_ptr, count=20):
     """
     打印float数组指针指向的数据
 
@@ -69,18 +77,77 @@ def read_binary_file_to_buffer(file_path):
 
 GLOBAL_MEMORY = dict()
 def allocat_memory_with_reuse(mem_size, mem_reuse_key: str):
+    global GLOBAL_MEMORY
     if mem_reuse_key in GLOBAL_MEMORY:
-        return GLOBAL_MEMORY[mem_reuse_key]
+        return acl.ACL_SUCCESS, GLOBAL_MEMORY[mem_reuse_key]
 
-    ret, mem_ptr = acl.aclrt_malloc_align32(mem_size)
+    ret, mem_ptr = acl.aclrt_malloc_align32(mem_size, acl.aclrt_mem_malloc_policy.ACL_MEM_MALLOC_HUGE_FIRST)
     assert ret == acl.ACL_SUCCESS, f"aclrt_malloc_align32 failed, ret: {ret}"
     GLOBAL_MEMORY[mem_reuse_key] = mem_ptr
-    return mem_ptr
+    return ret, mem_ptr
 
 def free_all_memorys():
+    global GLOBAL_MEMORY
     for mem_reuse_key in GLOBAL_MEMORY:
         ret = acl.aclrt_free(GLOBAL_MEMORY[mem_reuse_key])
         assert ret == acl.ACL_SUCCESS, f"aclrt_free failed, ret: {ret}"
-        del GLOBAL_MEMORY[mem_reuse_key]
+    GLOBAL_MEMORY.clear()
+    return acl.ACL_SUCCESS
 
+class SkCompileContext:
+    def __init__(self, need_clean: bool = True):
+        example_root = Path(os.path.dirname(os.path.abspath(__file__)))
+        base_dir = example_root / "generated"
+        base_dir.mkdir(parents=True, exist_ok=True)
 
+        timestamp = datetime.now().strftime("%Y%m%dT%H%M%S")
+        pid = os.getpid()
+        tmp_path = base_dir / f"{timestamp}_{pid}"
+
+        if tmp_path.exists():
+            raise FileExistsError(
+                f"Temporary directory already exists before test run starts: {tmp_path}"
+            )
+
+        tmp_path.mkdir(parents=True, exist_ok=True)
+        self.tmp_dir = tmp_path
+        self.cleanup = need_clean
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        if self.cleanup:
+            shutil.rmtree(self.tmp_dir, ignore_errors=True)
+
+@contextlib.contextmanager
+def tmp_path(keep_generated: bool = True):
+    example_root = Path(os.path.dirname(os.path.abspath(__file__)))
+
+    base_dir = example_root / "generated"
+    base_dir.mkdir(parents=True, exist_ok=True)
+
+    timestamp = datetime.now().strftime("%Y%m%dT%H%M%S")
+    pid = os.getpid()
+    tmp_path = base_dir / f"{timestamp}_{pid}"
+
+    if tmp_path.exists():
+        raise FileExistsError(
+            f"Temporary directory already exists before test run starts: {tmp_path}"
+        )
+
+    tmp_path.mkdir(parents=True, exist_ok=True)
+
+    try:
+        yield tmp_path
+    finally:
+        if not keep_generated:
+            shutil.rmtree(tmp_path, ignore_errors=True)
+            if not base_dir.exists():
+                return
+            try:
+                next(base_dir.iterdir())
+            except StopIteration:
+                base_dir.rmdir()
+        else:
+            print(f"已保留临时文件目录: {tmp_path}")
