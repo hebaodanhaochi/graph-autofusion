@@ -288,20 +288,6 @@ class RuntimeLibrary(SharedLibrary):
             FUNC_MODE_PCTRACE_CYCLECNT_SKIPLOOP = 4
             FUNC_MODE_BUTT = 5
 
-        class rtArgsEx_t(ctypes.Structure):
-            """rtArgsEx_t结构体定义"""
-            _fields_ = [
-                ("args", ctypes.c_void_p),  # args host mem addr
-                ("hostInputInfoPtr", ctypes.c_void_p),  # host输入信息指针 (rtHostInputInfo_t*)
-                ("argsSize", ctypes.c_uint32),  # 参数总大小
-                ("tilingAddrOffset", ctypes.c_uint32),  # tiling地址偏移
-                ("tilingDataOffset", ctypes.c_uint32),  # tiling数据偏移
-                ("hostInputInfoNum", ctypes.c_uint16),  # host输入信息数量
-                ("hasTiling", ctypes.c_uint8),  # 是否有tiling (0表示没有)
-                ("isNoNeedH2DCopy", ctypes.c_uint8),  # 是否需要H2D拷贝 (0表示需要)
-                ("reserved", ctypes.c_uint8 * 4)  # 预留字段
-            ]
-
         class rtSmData_t(ctypes.Structure):
             """rtSmData_t结构体占位定义（具体字段未提供）"""
             # 实际使用时需要根据完整定义补充字段
@@ -327,24 +313,10 @@ class RuntimeLibrary(SharedLibrary):
                 ("reserved", ctypes.c_uint8 * 3)  # 预留字段
             ]
 
-        class rtTaskCfgInfo_t(ctypes.Structure):
-            """rtTaskCfgInfo_t结构体定义"""
-            _fields_ = [
-                ("qos", ctypes.c_uint8),  # QoS级别
-                ("partId", ctypes.c_uint8),  # 分区ID
-                ("schemMode", ctypes.c_uint8),  # 调度模式 (0:normal;1:batch;2:sync)
-                ("d2dCrossFlag", ctypes.c_bool),  # D2D交叉标志
-                ("blockDimOffset", ctypes.c_uint32),  # block维度偏移
-                ("dumpflag", ctypes.c_uint8),  # dump标志 (0:fault 2:RT_KERNEL_DUMPFLAG 4:RT_FUSION_KERNEL_DUMPFLAG)
-                ("rev", ctypes.c_uint8 * 3),  # 保留字段
-                ("localMemorySize", ctypes.c_uint32)  # 本地内存大小
-            ]
         self.rt_dev_binary = rtDevBinary_t
         self.rt_func_mode_type = rtFuncModeType
-        self.rt_args_ex = rtArgsEx_t
         self.rt_sm_data = rtSmData_t
         self.rt_sm_desc = rtSmDesc_t
-        self.rt_task_cfg_info = rtTaskCfgInfo_t
 
     def _bind_functions(self):
         """绑定Runtime相关函数"""
@@ -381,35 +353,19 @@ class RuntimeLibrary(SharedLibrary):
                 "根据函数名查找device上算子执行函数，返回错误码，RT_ERROR_NONE表示成功"
             )
 
-        # 绑定rtsLaunchKernelWithConfig函数
-        self.rtLaunchKernelWithConfig = self.bind_function(
-            "rtsLaunchKernelWithConfig",
+        # 绑定rtKernelLaunch函数
+        self.rtKernelLaunch = self.bind_function(
+            "rtKernelLaunch",
             [
                 ctypes.c_void_p,  # rtFuncHandle funcHandle
                 ctypes.c_uint32,  # uint32_t blockDim
-                ctypes.c_void_p,  # rtStream_t stm
-                ctypes.c_void_p,  # rtKernelLaunchCfg_t *cfg
-                ctypes.c_void_p,  # rtArgsHandle argsHandle
-                ctypes.c_void_p  # void *reserve
+                ctypes.c_void_p,  # args
+                ctypes.c_uint32,  # argsSize
+                ctypes.c_void_p,  # rtSmDesc_t *smDesc
+                ctypes.c_void_p   # rtStream_t stm
             ],
             ctypes.c_int,  # 返回rtError_t
             "启动内核函数，返回错误码，RT_ERROR_NONE表示成功"
-        )
-
-        # 绑定rtKernelLaunchWithFlagV2函数
-        self.rtKernelLaunchWithFlagV2 = self.bind_function(
-            "rtKernelLaunchWithFlagV2",
-            [
-                ctypes.c_void_p,  # const void *stubFunc
-                ctypes.c_uint32,  # uint32_t blockDim
-                ctypes.POINTER(self.rt_args_ex),  # rtArgsEx_t *argsInfo
-                ctypes.POINTER(self.rt_sm_desc),  # rtSmDesc_t *smDesc
-                ctypes.c_void_p,  # rtStream_t stm
-                ctypes.c_uint32,  # uint32_t flags
-                ctypes.POINTER(self.rt_task_cfg_info)  # const rtTaskCfgInfo_t *cfgInfo
-            ],
-            ctypes.c_int,  # 返回rtError_t
-            "启动内核到设备，返回错误码，RT_ERROR_NONE表示成功"
         )
 
         """注销算子二进制，返回错误码，RT_ERROR_NONE表示成功"""
@@ -423,7 +379,6 @@ class RuntimeLibrary(SharedLibrary):
         )
 
 
-
 class ACLWrapper:
     """ACL接口封装入口，主要用于封装Runtime接口以及acl接口，后续如果runtime接口通过acl暴露，可以做到外层脚本侧不感知"""
 
@@ -434,9 +389,7 @@ class ACLWrapper:
 
         self.aclrt_dev_binary = self.runtime.rt_dev_binary
         self.aclrt_func_mode_type = self.runtime.rt_func_mode_type
-        self.aclrt_args_ex = self.runtime.rt_args_ex
         self.aclrt_sm_desc = self.runtime.rt_sm_desc
-        self.aclrt_task_cfg_info = self.runtime.rt_task_cfg_info
 
         self.ACL_SUCCESS = self.ascend_cl.ACL_SUCCESS
 
@@ -574,47 +527,10 @@ class ACLWrapper:
         """根据函数名字获取函数句柄"""
         return self.runtime.rtGetFunctionByName(stub_name, stub_func)
 
-    # 封装rtsLaunchKernelWithConfig函数
-    def aclrt_launch_kernel_with_config(self, func_handle, block_dim, stream, cfg, args_handle, reserve=None):
+    # 封装rtKernelLaunch函数
+    def aclrt_kernel_launch(self, func_handle, block_dim, args, args_size, sm_desc, stream):
         """启动内核函数"""
-        func_handle_ptr = ctypes.cast(func_handle, ctypes.c_void_p) if func_handle else None
-        stream_ptr = ctypes.cast(stream, ctypes.c_void_p) if stream else None
-        cfg_ptr = ctypes.cast(cfg, ctypes.c_void_p) if cfg else None
-        args_handle_ptr = ctypes.cast(args_handle, ctypes.c_void_p) if args_handle else None
-        reserve_ptr = ctypes.cast(reserve, ctypes.c_void_p) if reserve else None
-
-        return self.runtime.rtLaunchKernelWithConfig(
-            func_handle_ptr,
-            ctypes.c_uint32(block_dim),
-            stream_ptr,
-            cfg_ptr,
-            args_handle_ptr,
-            reserve_ptr
-        )
-
-    # 封装aclrtKernelLaunchWithFlagV2函数
-    def aclrt_kernel_launch_with_flag_v2(self, stub_func, block_dim, args_info, sm_desc, stream, flags, cfg_info):
-        """KernelLaunch"""
-        # 转换参数为ctypes兼容类型
-        stub_func_ptr = ctypes.cast(stub_func, ctypes.c_void_p) if stub_func else None
-        stream_ptr = ctypes.cast(stream, ctypes.c_void_p) if stream else None
-
-        if not isinstance(args_info, self.aclrt_args_ex):
-            raise TypeError(f"args_info必须是{self.aclrt_args_ex.__name__}类型的实例")
-        if not isinstance(sm_desc, self.aclrt_sm_desc) and sm_desc is not None:
-            raise TypeError(f"sm_desc必须是{self.aclrt_sm_desc.__name__}类型的实例或None")
-        if not isinstance(cfg_info, self.aclrt_task_cfg_info) and cfg_info is not None:
-            raise TypeError(f"cfg_info必须是{self.aclrt_task_cfg_info.__name__}类型的实例或None")
-
-        return self.runtime.rtKernelLaunchWithFlagV2(
-            stub_func_ptr,
-            ctypes.c_uint32(block_dim),
-            ctypes.byref(args_info) if args_info else None,
-            ctypes.byref(sm_desc) if sm_desc else None,
-            stream_ptr,
-            ctypes.c_uint32(flags),
-            ctypes.byref(cfg_info) if cfg_info else None
-        )
+        return self.runtime.rtKernelLaunch(func_handle, block_dim, args, args_size, sm_desc, stream)
 
     def aclrt_dev_binary_unregister(self, binary_handle):
         """算子二进制卸载"""
