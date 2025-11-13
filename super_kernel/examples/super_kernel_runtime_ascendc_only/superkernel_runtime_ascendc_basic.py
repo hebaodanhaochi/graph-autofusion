@@ -14,7 +14,7 @@ import os
 import sys
 import ctypes
 from typing import List
-from utils import print_float_array_ptr, write_data_to_host_memory, read_binary_file_to_buffer, \
+from utils import print_float_array_ptr, write_data_to_host_memory, \
     allocat_memory_with_reuse, free_all_memorys, SkCompileContext
 from compile_sk import compile_superkernel, compile_subkernel
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -42,7 +42,7 @@ if __name__ == '__main__':
 
     # 编译
     # 2.0 编译subkernel
-    with SkCompileContext() as ctx:
+    with SkCompileContext(need_clean=True) as ctx:
         sub_kernels = compile_subkernel(ctx)
         # 2.1 设置输入输出内存复用关系
         assert len(sub_kernels) == 2, "sub_kernels should contain 2 subkernels"
@@ -80,9 +80,8 @@ if __name__ == '__main__':
             sub_kernel.workspaces_addr.append(addr)
 
     # 4. 算子加载
-    c_pointer, size = read_binary_file_to_buffer(super_kernel_result.o())
     magic_value = super_kernel_result.magic_number()
-    dev_op_binary = acl.aclrt_dev_binary(magic_value, 1, c_pointer, size)
+    dev_op_binary = acl.aclrt_dev_binary(magic_value, 1, super_kernel_result.bin_data, super_kernel_result.bin_size)
 
     # 创建句柄指针（二级指针）
     hdl = ctypes.c_void_p()  # 一级指针
@@ -148,7 +147,10 @@ if __name__ == '__main__':
     assert len(sk_output) == 1, f"superkernel should have 1 output, but got {len(sk_output)}"
     device_ptr_out = allocat_memory_with_reuse(size, sk_output[0])
 
-    print_float_array_ptr(ctypes.cast(host_out_ptr))
+    ret = acl.aclrt_memcpy_async(host_out_ptr, size, device_ptr_out, size, acl.aclrt_memcpy_kind.ACL_MEMCPY_DEVICE_TO_HOST, stream)
+    assert ret == acl.ACL_SUCCESS, f"aclrt_memcpy_async failed, ret: {ret}"
+
+    print_float_array_ptr(ctypes.cast(host_out_ptr, ctypes.POINTER(ctypes.c_float * (size // 4))))
 
     # 7. 释放资源
     ret = free_all_memorys()
