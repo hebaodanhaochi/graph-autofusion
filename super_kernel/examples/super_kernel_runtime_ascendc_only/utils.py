@@ -11,6 +11,10 @@
 # ----------------------------------------------------------------------------------------------------------------------
 
 import ctypes
+import os
+import sys
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from third_party.acl.acl_wrapper import acl
 
 def print_float_array_ptr(float_array_ptr, count=None):
     """
@@ -69,18 +73,20 @@ def read_binary_file_to_buffer(file_path):
 
 GLOBAL_MEMORY = dict()
 def allocat_memory_with_reuse(mem_size, mem_reuse_key: str):
+    global GLOBAL_MEMORY
     if mem_reuse_key in GLOBAL_MEMORY:
-        return GLOBAL_MEMORY[mem_reuse_key]
+        return acl.ACL_SUCCESS, GLOBAL_MEMORY[mem_reuse_key]
 
-    ret, mem_ptr = acl.aclrt_malloc_align32(mem_size)
+    ret, mem_ptr = acl.aclrt_malloc_align32(mem_size, acl.aclrt_mem_malloc_policy.ACL_MEM_MALLOC_HUGE_FIRST)
     assert ret == acl.ACL_SUCCESS, f"aclrt_malloc_align32 failed, ret: {ret}"
     GLOBAL_MEMORY[mem_reuse_key] = mem_ptr
-    return mem_ptr
+    return ret, mem_ptr
 
 def free_all_memorys():
+    global GLOBAL_MEMORY
     for mem_reuse_key in GLOBAL_MEMORY:
         ret = acl.aclrt_free(GLOBAL_MEMORY[mem_reuse_key])
         assert ret == acl.ACL_SUCCESS, f"aclrt_free failed, ret: {ret}"
-        del GLOBAL_MEMORY[mem_reuse_key]
-
+    GLOBAL_MEMORY.clear()
+    return acl.ACL_SUCCESS
 

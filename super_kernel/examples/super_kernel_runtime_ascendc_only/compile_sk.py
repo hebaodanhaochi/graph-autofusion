@@ -9,11 +9,11 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------------------------------------------------
-
+import contextlib
 import os
 import json
 from pathlib import Path
-import datetime
+from datetime import datetime
 import shutil
 from typing import List
 import ctypes
@@ -29,9 +29,10 @@ from tbe.common.buildcfg.buildcfg import build_config
 from tbe.tvm.contrib.ccec import current_build_config
 from tbe.common.platform.platform_info import set_current_compile_soc_info
 
+@contextlib.contextmanager
+def tmp_path(keep_generated: bool = True):
+    example_root = Path(os.path.dirname(os.path.abspath(__file__)))
 
-def tmp_path(keep_generated: bool = False):
-    example_root = Path(__file__)
     base_dir = example_root / "generated"
     base_dir.mkdir(parents=True, exist_ok=True)
 
@@ -112,21 +113,21 @@ class KernelResult:
     def kernel_name(self):
         return self._json_data["kernelName"]
 
-    def binary_file_name(self):
-        return self._json_data["binaryFileName"]
+    def bin_file_name(self):
+        return self._json_data["binFileName"]
 
 
 class SubkernelResult(KernelResult):
     def __init__(self, path, name):
         super().__init__(path, name)
-        self._input_addr = List[ctypes.c_void_p]()
-        self._output_addr = List[ctypes.c_void_p]()
-        self._workspace_addr = List[ctypes.c_void_p]()
-        self._input = List[str]()
-        self._output = List[str]()
+        self._input_addr: List[ctypes.c_void_p] = []
+        self._output_addr: List[ctypes.c_void_p] = []
+        self._workspace_addr: List[ctypes.c_void_p] = []
+        self._input: List[str] = []
+        self._output: List[str] = []
 
     def workspaces_size(self) -> List[int]:
-        return self._json_data["workspaces"]["size"]
+        return self._json_data["workspace"]["size"]
 
     # 通过set_input和set_output设置输入输出名称，目的是为了在Superkernel时获取复用关系，
     # 比如A->B，A的输出就是B的输入， 此时需要将A的输出名称设置为B的输入名称
@@ -176,7 +177,7 @@ class SubkernelResult(KernelResult):
 class SuperkernelResult(KernelResult):
     def __init__(self, path, name):
         super().__init__(path, name)
-        self._output = List[str]()
+        self._output = List[str]
 
     @property
     def output(self) -> List[str]:
@@ -203,7 +204,7 @@ def _compile_sub_kernel(kernel_meta_dir, op_name, op_type, func, extend_op_info:
 
     current_build_config()[kernel_meta_parent_dir] = kernel_meta_dir
 
-    current_build_config()['enable_super_kernel'] = 0
+    current_build_config()['enable_super_kernel'] = 1
     sp_info = {}
     sp_info['super_kernel_sub_loc'] = 'middle'
     sp_info['super_kernel_options'] = 'early-start=0'
@@ -244,7 +245,7 @@ def compile_subkernel():
                 "ori_shape": [256],
                 "format": "ND",
                 "ori_format": "ND",
-                "dtype": "float"
+                "dtype": "float16"
             }
 
             # 创建输入张量列表
@@ -280,16 +281,16 @@ def compile_subkernel():
         output_count=1
     )
 
-    pow_op = make_subkernel(
-        impl_module_name="pow",
-        func_name="pow",
-        op_name="Pow_Default_2",
-        op_type="Pow",
+    pows_op = make_subkernel(
+        impl_module_name="pows",
+        func_name="pows",
+        op_name="Pows_Default_2",
+        op_type="Pows",
         input_count=2,
         output_count=1
     )
 
-    return [is_inf_op, pow_op]
+    return [is_inf_op, pows_op]
 
 
 def compile_superkernel(sub_kernels: list[KernelResult]):
