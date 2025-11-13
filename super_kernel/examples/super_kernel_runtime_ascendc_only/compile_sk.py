@@ -9,11 +9,11 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------------------------------------------------
-
+import contextlib
 import os
 import json
 from pathlib import Path
-import datetime
+from datetime import datetime
 import shutil
 from typing import List
 import ctypes
@@ -29,9 +29,10 @@ from tbe.common.buildcfg.buildcfg import build_config
 from tbe.tvm.contrib.ccec import current_build_config
 from tbe.common.platform.platform_info import set_current_compile_soc_info
 
-
+@contextlib.contextmanager
 def tmp_path(keep_generated: bool = False):
-    example_root = Path(__file__)
+    example_root = Path(os.path.dirname(os.path.abspath(__file__)))
+
     base_dir = example_root / "generated"
     base_dir.mkdir(parents=True, exist_ok=True)
 
@@ -119,11 +120,11 @@ class KernelResult:
 class SubkernelResult(KernelResult):
     def __init__(self, path, name):
         super().__init__(path, name)
-        self._input_addr = List[ctypes.c_void_p]()
-        self._output_addr = List[ctypes.c_void_p]()
-        self._workspace_addr = List[ctypes.c_void_p]()
-        self._input = List[str]()
-        self._output = List[str]()
+        self._input_addr: List[ctypes.c_void_p] = []
+        self._output_addr: List[ctypes.c_void_p] = []
+        self._workspace_addr: List[ctypes.c_void_p] = []
+        self._input: List[str] = []
+        self._output: List[str] = []
 
     def workspaces_size(self) -> List[int]:
         return self._json_data["workspaces"]["size"]
@@ -244,7 +245,7 @@ def compile_subkernel():
                 "ori_shape": [256],
                 "format": "ND",
                 "ori_format": "ND",
-                "dtype": "float"
+                "dtype": "float16"
             }
 
             # 创建输入张量列表
