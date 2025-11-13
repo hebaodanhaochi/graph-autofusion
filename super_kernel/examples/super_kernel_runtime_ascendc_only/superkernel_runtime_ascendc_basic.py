@@ -14,7 +14,7 @@ import os
 import sys
 import ctypes
 from typing import List
-from utils import print_float_array_ptr, write_data_to_host_memory, read_binary_file_to_buffer, \
+from utils import print_float_array_ptr, write_data_to_host_memory, \
     allocat_memory_with_reuse, free_all_memorys, SkCompileContext
 from compile_sk import compile_superkernel, compile_subkernel
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -80,9 +80,8 @@ if __name__ == '__main__':
             sub_kernel.workspaces_addr.append(addr)
 
     # 4. 算子加载
-    c_pointer, size = read_binary_file_to_buffer(super_kernel_result.o())
     magic_value = super_kernel_result.magic_number()
-    dev_op_binary = acl.aclrt_dev_binary(magic_value, 1, c_pointer, size)
+    dev_op_binary = acl.aclrt_dev_binary(magic_value, 1, super_kernel_result.bin_data, super_kernel_result.bin_size)
 
     # 创建句柄指针（二级指针）
     hdl = ctypes.c_void_p()  # 一级指针
