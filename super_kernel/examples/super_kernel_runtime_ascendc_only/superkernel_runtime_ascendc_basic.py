@@ -112,24 +112,23 @@ if __name__ == '__main__':
     # TODO: BolckDim按照最大的来吗？
     block_dim = super_kernel_result.block_dim()
 
-    args_list = []
+    ret, mem_ptr = acl.aclrt_malloc_align32(size)
+    assert ret == acl.ACL_SUCCESS, f"aclrt_malloc_align32 failed, ret: {ret}"
+
+    args_list = [mem_ptr]
     for sub_kernel in sub_kernels:
         args_list.extend(sub_kernel.input_addr)
         args_list.extend(sub_kernel.output_addr)
         args_list.extend(sub_kernel.workspaces_addr)
     args_array = (ctypes.c_void_p * len(args_list))(*args_list)
 
-    args_info = acl.aclrt_args_ex()
-    args_info.args = ctypes.cast(args_array, ctypes.c_void_p)
-    args_info.argsSize = ctypes.sizeof(args_array)
-    args_info.hasTiling = 0
-    args_info.isNoNeedH2DCopy = 0 # 传入的args是host指针，需要copy到device
+    args = ctypes.cast(args_array, ctypes.c_void_p)
 
     sm_desc = acl.aclrt_sm_desc()
     flags = 0 # RT_KERNEL_DEFAULT
     cfg_info = acl.aclrt_task_cfg_info()
 
-    ret = acl.aclrt_kernel_launch_with_flag_v2(stub_func, block_dim, args_info, sm_desc, stream, flags, cfg_info)
+    ret = acl.aclrt_kernel_launch(stub_func, block_dim, args, len(args_list), sm_desc, stream)
     assert ret == acl.ACL_SUCCESS, f"aclrt_launch_function failed, ret: {ret}"
 
     # 6. 算子结果获取
