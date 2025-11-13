@@ -17,7 +17,8 @@ from typing import List
 from utils import print_float_array_ptr, write_data_to_host_memory, read_binary_file_to_buffer, \
     allocat_memory_with_reuse, free_all_memorys
 from compile_sk import compile_superkernel, compile_subkernel
-from super_kernel.examples.third_party.acl.acl_wrapper import acl
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from third_party.acl.acl_wrapper import acl
 
 DEVICE_ID = 0
 """
@@ -44,10 +45,10 @@ if __name__ == '__main__':
     sub_kernels = compile_subkernel()
     # 2.1 设置输入输出内存复用关系
     assert len(sub_kernels) == 2, "sub_kernels should contain 2 subkernels"
-    sub_kernels[0].set_input("in1", "in2")
-    sub_kernels[0].set_output("out1")
-    sub_kernels[1].set_input("out1")
-    sub_kernels[1].set_output("out2")
+    sub_kernels[0].set_input(["in1", "in2"])
+    sub_kernels[0].set_output(["out1"])
+    sub_kernels[1].set_input(["out1"])
+    sub_kernels[1].set_output(["out2"])
     # 2.2 编译superkernel
     super_kernel_result = compile_superkernel(sub_kernels)
     # 2.3 设置superkernel的输出为subkernel[1]的输出
@@ -88,11 +89,11 @@ if __name__ == '__main__':
     ret = acl.aclrt_dev_binary_register(ctypes.byref(dev_op_binary), hdl_ptr)
     assert ret == acl.ACL_SUCCESS, f"aclrt_dev_binary_register failed, ret: {ret}"
 
-    stub_func = super_kernel_result.binary_file_name()
+    stub_func = super_kernel_result.bin_file_name()
     stub_func_buf = ctypes.create_string_buffer(stub_func.encode('utf-8'))
     stub_func_ptr = ctypes.cast(stub_func_buf, ctypes.POINTER(ctypes.c_void_p))
 
-    stub_name = super_kernel_result.binary_file_name()
+    stub_name = super_kernel_result.bin_file_name()
     stub_name_buf = ctypes.create_string_buffer(stub_name.encode('utf-8'))
     stub_name_ptr = ctypes.cast(stub_name_buf, ctypes.POINTER(ctypes.c_char))
 
@@ -109,27 +110,27 @@ if __name__ == '__main__':
     assert ret == acl.ACL_SUCCESS, f"aclrt_get_function_by_name failed, ret: {ret}"
 
     # 5. 算子Launch下发
-    # TODO: BolckDim按照最大的来吗？
     block_dim = super_kernel_result.block_dim()
 
-    args_list = []
+    ret, mem_ptr = acl.aclrt_malloc_align32(size, acl.aclrt_mem_malloc_policy.ACL_MEM_MALLOC_HUGE_FIRST)
+    assert ret == acl.ACL_SUCCESS, f"aclrt_malloc_align32 failed, ret: {ret}"
+
+    c2c_ctrl_addr = ctypes.c_uint64()
+    ret = acl.aclrt_get_c2c_ctrl_addr(ctypes.byref(c2c_ctrl_addr), ctypes.byref(ctypes.c_uint32()))
+    assert ret == acl.ACL_SUCCESS, f"aclrt_get_c2c_ctrl_addr failed, ret: {ret}"
+
+    args_list = [c2c_ctrl_addr]
     for sub_kernel in sub_kernels:
         args_list.extend(sub_kernel.input_addr)
         args_list.extend(sub_kernel.output_addr)
         args_list.extend(sub_kernel.workspaces_addr)
     args_array = (ctypes.c_void_p * len(args_list))(*args_list)
 
-    args_info = acl.aclrt_args_ex()
-    args_info.args = ctypes.cast(args_array, ctypes.c_void_p)
-    args_info.argsSize = ctypes.sizeof(args_array)
-    args_info.hasTiling = 0
-    args_info.isNoNeedH2DCopy = 0 # 传入的args是host指针，需要copy到device
+    args = ctypes.cast(args_array, ctypes.c_void_p)
 
     sm_desc = acl.aclrt_sm_desc()
-    flags = 0 # RT_KERNEL_DEFAULT
-    cfg_info = acl.aclrt_task_cfg_info()
 
-    ret = acl.aclrt_kernel_launch_with_flag_v2(stub_func, block_dim, args_info, sm_desc, stream, flags, cfg_info)
+    ret = acl.aclrt_kernel_launch(stub_func, block_dim, args, ctypes.sizeof(args_array), ctypes.POINTER(sm_desc), stream)
     assert ret == acl.ACL_SUCCESS, f"aclrt_launch_function failed, ret: {ret}"
 
     # 6. 算子结果获取
@@ -144,14 +145,11 @@ if __name__ == '__main__':
     assert len(sk_output) == 1, f"superkernel should have 1 output, but got {len(sk_output)}"
     device_ptr_out = allocat_memory_with_reuse(size, sk_output[0])
 
-    ret = acl.aclrt_memcpy(host_out_ptr, size, device_ptr_out, size, acl.aclrt_memcpy_kind.ACL_MEMCPY_DEVICE_TO_HOST)
-    assert ret == acl.ACL_SUCCESS, f"aclrt_memcpy failed, ret: {ret}"
-
     print_float_array_ptr(ctypes.cast(host_out_ptr, ctypes.POINTER(ctypes.c_float * (size // 4))))
 
-
     # 7. 释放资源
-    free_all_memorys()
+    ret = free_all_memorys()
+    assert ret == acl.ACL_SUCCESS, f"aclrt_memcpy_async failed, ret: {ret}"
 
     ret = acl.aclrt_free(host_out_ptr)
     assert ret == acl.ACL_SUCCESS, f"aclrt_memcpy_async failed, ret: {ret}"
