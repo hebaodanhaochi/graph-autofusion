@@ -17,6 +17,7 @@ from datetime import datetime
 import shutil
 from typing import List
 import ctypes
+import dataclasses
 
 from superkernel import super_kernel
 from utils import SkCompileContext
@@ -30,12 +31,17 @@ from tbe.common.buildcfg.buildcfg import build_config
 from tbe.tvm.contrib.ccec import current_build_config
 from tbe.common.platform.platform_info import set_current_compile_soc_info
 
+@dataclasses.dataclass
+class BinData:
+    bin_data: ctypes.c_void_p
+    bin_size: int
 
 class KernelResult:
     def __init__(self, path, name):
         self.root = path
         self.name = name
         self._json_data = self._load_json()
+        self._bin = self._load_bin()
 
     @staticmethod
     def _get_magic_number(magic_str: str):
@@ -64,10 +70,32 @@ class KernelResult:
         except Exception as e:
             raise Exception(f"读取文件时发生错误: {e}")
 
-    def o(self):
-        return self.root / "kernel_meta" / (self.name + ".o")
+    def _load_bin(self):
+        file_path = self.root / "kernel_meta" / (self.name + ".o")
+        with open(file_path, 'rb') as f:
+            data = f.read()
 
-    def json(self):
+        # 获取文件大小
+        file_size = len(data)
+
+        # 创建ctypes缓冲区
+        buffer = (ctypes.c_ubyte * file_size)()
+
+        # 将数据复制到缓冲区
+        ctypes.memmove(buffer, data, file_size)
+        c_pointer = ctypes.cast(buffer, ctypes.c_void_p)
+
+        return BinData(c_pointer, file_size)
+
+    @property
+    def bin_data(self):
+        return self._bin.bin_data
+
+    @property
+    def bin_size(self):
+        return self._bin.bin_size
+
+    def json_path(self):
         return self.root / "kernel_meta" / (self.name + ".json")
 
     def block_dim(self):

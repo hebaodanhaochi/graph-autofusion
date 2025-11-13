@@ -57,24 +57,6 @@ def write_data_to_host_memory(host_ptr, size):
     return float_array_ptr
 
 
-def read_binary_file_to_buffer(file_path):
-    """读取二进制文件到ctypes缓冲区，返回void*指针和大小"""
-    with open(file_path, 'rb') as f:
-        data = f.read()
-
-    # 获取文件大小
-    file_size = len(data)
-
-    # 创建ctypes缓冲区
-    buffer = (ctypes.c_ubyte * file_size)()
-
-    # 将数据复制到缓冲区
-    ctypes.memmove(buffer, data, file_size)
-    c_pointer = ctypes.cast(buffer, ctypes.c_void_p)
-
-    return c_pointer.value, file_size
-
-
 GLOBAL_MEMORY = dict()
 def allocat_memory_with_reuse(mem_size, mem_reuse_key: str):
     global GLOBAL_MEMORY
