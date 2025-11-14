@@ -19,6 +19,7 @@ pytest_plugins = [
     "fixtures.sub_kernel",
 ]
 
+
 def pytest_collection_modifyitems(config, items):
     """
     根据测试文件路径自动添加 marker：
