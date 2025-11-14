@@ -9,12 +9,10 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------------------------------------------------
-import contextlib
+
 import os
 import json
 from pathlib import Path
-from datetime import datetime
-import shutil
 from typing import List
 import ctypes
 import dataclasses
@@ -30,11 +28,13 @@ from tbe.common.buildcfg.buildcfg_mapping import kernel_meta_parent_dir, op_debu
 from tbe.common.buildcfg.buildcfg import build_config
 from tbe.tvm.contrib.ccec import current_build_config
 from tbe.common.platform.platform_info import set_current_compile_soc_info
+from tbe.tikcpp.global_storage import global_var_storage
 
 @dataclasses.dataclass
 class BinData:
     bin_data: ctypes.c_void_p
     bin_size: int
+
 
 class KernelResult:
     def __init__(self, path, name):
@@ -42,6 +42,16 @@ class KernelResult:
         self.name = name
         self._json_data = self._load_json()
         self._bin = self._load_bin()
+
+
+
+    @property
+    def bin_data(self):
+        return self._bin.bin_data
+
+    @property
+    def bin_size(self):
+        return self._bin.bin_size
 
     @staticmethod
     def _get_magic_number(magic_str: str):
@@ -55,6 +65,27 @@ class KernelResult:
             "RT_DEV_BINARY_MAGIC_ELF_AICUBE": 0x41494343
         }
         return MAGIC_MAPPING.get(magic_str)
+
+    def json_path(self):
+        return self.root / "kernel_meta" / (self.name + ".json")
+
+    def bin_path(self):
+        return self.root / "kernel_meta" / (self.name + ".o")
+
+    def block_dim(self):
+        return self._json_data["blockDim"]
+
+    def magic_number(self):
+        return self._get_magic_number(self._json_data["magic"])
+
+    def op_para_size(self):
+        return self._json_data["opParaSize"]
+
+    def kernel_name(self):
+        return self._json_data["kernelName"]
+
+    def bin_file_name(self):
+        return self._json_data["binFileName"]
 
     def _load_json(self):
         try:
@@ -86,35 +117,6 @@ class KernelResult:
         c_pointer = ctypes.cast(buffer, ctypes.c_void_p)
 
         return BinData(c_pointer, file_size)
-
-    @property
-    def bin_data(self):
-        return self._bin.bin_data
-
-    @property
-    def bin_size(self):
-        return self._bin.bin_size
-
-    def json_path(self):
-        return self.root / "kernel_meta" / (self.name + ".json")
-
-    def bin_path(self):
-        return self.root / "kernel_meta" / (self.name + ".o")
-
-    def block_dim(self):
-        return self._json_data["blockDim"]
-
-    def magic_number(self):
-        return self._get_magic_number(self._json_data["magic"])
-
-    def op_para_size(self):
-        return self._json_data["opParaSize"]
-
-    def kernel_name(self):
-        return self._json_data["kernelName"]
-
-    def bin_file_name(self):
-        return self._json_data["binFileName"]
 
 
 class SubkernelResult(KernelResult):
@@ -249,14 +251,9 @@ def compile_subkernel(ctx: SkCompileContext):
             }
 
             # 创建输入张量列表
-            inputs = []
-            for i in range(input_count):
-                inputs.append(tensor_template.copy())
-
+            inputs = [tensor_template.copy() for _ in range(input_count)]
             # 创建输出张量列表
-            outputs = []
-            for i in range(output_count):
-                outputs.append(tensor_template.copy())
+            outputs = [tensor_template.copy() for _ in range(output_count)]
 
             # 4. 编译子内核
             with build_config():
@@ -297,15 +294,9 @@ def compile_superkernel(ctx: SkCompileContext, sub_kernels: list[KernelResult]):
     with ctx.tmp_dir as tmp_dir:
         kernel_meta_dir = tmp_dir / "superkernel_1"
 
-        from tbe.tikcpp.global_storage import global_var_storage
         global_var_storage.set_variable("ascendc_compile_debug_config", True)
-
-        from tbe.common.platform.platform_info import set_current_compile_soc_info
         soc_version = "Ascend910_9391"
         set_current_compile_soc_info(soc_version)
-
-        from tbe.tvm.contrib.ccec import current_build_config
-        from tbe.common.buildcfg.buildcfg_mapping import kernel_meta_parent_dir, op_debug_config, tbe_debug_level
 
         current_build_config()[kernel_meta_parent_dir] = str(kernel_meta_dir)
         current_build_config()[op_debug_config] = ["dump_cce"]
