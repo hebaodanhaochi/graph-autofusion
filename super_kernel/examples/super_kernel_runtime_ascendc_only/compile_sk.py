@@ -9,12 +9,10 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------------------------------------------------
-import contextlib
+
 import os
 import json
 from pathlib import Path
-from datetime import datetime
-import shutil
 from typing import List
 import ctypes
 import dataclasses
@@ -30,11 +28,25 @@ from tbe.common.buildcfg.buildcfg_mapping import kernel_meta_parent_dir, op_debu
 from tbe.common.buildcfg.buildcfg import build_config
 from tbe.tvm.contrib.ccec import current_build_config
 from tbe.common.platform.platform_info import set_current_compile_soc_info
+from tbe.tikcpp.global_storage import global_var_storage
+
+
+MAGIC_MAPPING = {
+    "RT_DEV_BINARY_MAGIC_PLAIN": 0xabceed50,
+    "RT_DEV_BINARY_MAGIC_PLAIN_AICPU": 0xabceed51,
+    "RT_DEV_BINARY_MAGIC_PLAIN_AIVEC": 0xabceed52,
+    "RT_DEV_BINARY_MAGIC_ELF": 0x43554245,
+    "RT_DEV_BINARY_MAGIC_ELF_AICPU": 0x41415243,
+    "RT_DEV_BINARY_MAGIC_ELF_AIVEC": 0x41415246,
+    "RT_DEV_BINARY_MAGIC_ELF_AICUBE": 0x41494343
+}
+
 
 @dataclasses.dataclass
 class BinData:
     bin_data: ctypes.c_void_p
     bin_size: int
+
 
 class KernelResult:
     def __init__(self, path, name):
@@ -43,18 +55,40 @@ class KernelResult:
         self._json_data = self._load_json()
         self._bin = self._load_bin()
 
+
+
+    @property
+    def bin_data(self):
+        return self._bin.bin_data
+
+    @property
+    def bin_size(self):
+        return self._bin.bin_size
+
     @staticmethod
     def _get_magic_number(magic_str: str):
-        MAGIC_MAPPING = {
-            "RT_DEV_BINARY_MAGIC_PLAIN": 0xabceed50,
-            "RT_DEV_BINARY_MAGIC_PLAIN_AICPU": 0xabceed51,
-            "RT_DEV_BINARY_MAGIC_PLAIN_AIVEC": 0xabceed52,
-            "RT_DEV_BINARY_MAGIC_ELF": 0x43554245,
-            "RT_DEV_BINARY_MAGIC_ELF_AICPU": 0x41415243,
-            "RT_DEV_BINARY_MAGIC_ELF_AIVEC": 0x41415246,
-            "RT_DEV_BINARY_MAGIC_ELF_AICUBE": 0x41494343
-        }
         return MAGIC_MAPPING.get(magic_str)
+
+    def json_path(self):
+        return self.root / "kernel_meta" / (self.name + ".json")
+
+    def bin_path(self):
+        return self.root / "kernel_meta" / (self.name + ".o")
+
+    def block_dim(self):
+        return self._json_data["blockDim"]
+
+    def magic_number(self):
+        return self._get_magic_number(self._json_data["magic"])
+
+    def op_para_size(self):
+        return self._json_data["opParaSize"]
+
+    def kernel_name(self):
+        return self._json_data["kernelName"]
+
+    def bin_file_name(self):
+        return self._json_data["binFileName"]
 
     def _load_json(self):
         try:
@@ -87,35 +121,6 @@ class KernelResult:
 
         return BinData(c_pointer, file_size)
 
-    @property
-    def bin_data(self):
-        return self._bin.bin_data
-
-    @property
-    def bin_size(self):
-        return self._bin.bin_size
-
-    def json_path(self):
-        return self.root / "kernel_meta" / (self.name + ".json")
-
-    def bin_path(self):
-        return self.root / "kernel_meta" / (self.name + ".o")
-
-    def block_dim(self):
-        return self._json_data["blockDim"]
-
-    def magic_number(self):
-        return self._get_magic_number(self._json_data["magic"])
-
-    def op_para_size(self):
-        return self._json_data["opParaSize"]
-
-    def kernel_name(self):
-        return self._json_data["kernelName"]
-
-    def bin_file_name(self):
-        return self._json_data["binFileName"]
-
 
 class SubkernelResult(KernelResult):
     def __init__(self, path, name):
@@ -125,18 +130,6 @@ class SubkernelResult(KernelResult):
         self._workspace_addr: List[ctypes.c_void_p] = []
         self._input: List[str] = []
         self._output: List[str] = []
-
-    def workspaces_size(self) -> List[int]:
-        return self._json_data["workspace"]["size"]
-
-    # 通过set_input和set_output设置输入输出名称，目的是为了在Superkernel时获取复用关系，
-    # 比如A->B，A的输出就是B的输入， 此时需要将A的输出名称设置为B的输入名称
-    # 对于workspace的复用而言，输入输出名称是没有意义的，不同算子的workspace可以根据相同stream时通过小的复用大的workspace来实现
-    def set_input(self, input_name: List[str]):
-        self._input = input_name
-
-    def set_output(self, output_name: List[str]):
-        self._output = output_name
 
     @property
     def input(self) -> List[str]:
@@ -172,6 +165,18 @@ class SubkernelResult(KernelResult):
     @output_addr.setter
     def output_addr(self, value: List[ctypes.c_void_p]):
         self._output_addr = value
+
+    def workspaces_size(self) -> List[int]:
+            return self._json_data["workspace"]["size"]
+
+    # 通过set_input和set_output设置输入输出名称，目的是为了在Superkernel时获取复用关系，
+    # 比如A->B，A的输出就是B的输入， 此时需要将A的输出名称设置为B的输入名称
+    # 对于workspace的复用而言，输入输出名称是没有意义的，不同算子的workspace可以根据相同stream时通过小的复用大的workspace来实现
+    def set_input(self, input_name: List[str]):
+        self._input = input_name
+
+    def set_output(self, output_name: List[str]):
+        self._output = output_name
 
 
 class SuperkernelResult(KernelResult):
@@ -245,18 +250,13 @@ def compile_subkernel(ctx: SkCompileContext):
                 "ori_shape": [256],
                 "format": "ND",
                 "ori_format": "ND",
-                "dtype": "float16"
+                "dtype": "float32"
             }
 
             # 创建输入张量列表
-            inputs = []
-            for i in range(input_count):
-                inputs.append(tensor_template.copy())
-
+            inputs = [tensor_template.copy() for _ in range(input_count)]
             # 创建输出张量列表
-            outputs = []
-            for i in range(output_count):
-                outputs.append(tensor_template.copy())
+            outputs = [tensor_template.copy() for _ in range(output_count)]
 
             # 4. 编译子内核
             with build_config():
@@ -297,15 +297,9 @@ def compile_superkernel(ctx: SkCompileContext, sub_kernels: list[KernelResult]):
     with ctx.tmp_dir as tmp_dir:
         kernel_meta_dir = tmp_dir / "superkernel_1"
 
-        from tbe.tikcpp.global_storage import global_var_storage
         global_var_storage.set_variable("ascendc_compile_debug_config", True)
-
-        from tbe.common.platform.platform_info import set_current_compile_soc_info
         soc_version = "Ascend910_9391"
         set_current_compile_soc_info(soc_version)
-
-        from tbe.tvm.contrib.ccec import current_build_config
-        from tbe.common.buildcfg.buildcfg_mapping import kernel_meta_parent_dir, op_debug_config, tbe_debug_level
 
         current_build_config()[kernel_meta_parent_dir] = str(kernel_meta_dir)
         current_build_config()[op_debug_config] = ["dump_cce"]
