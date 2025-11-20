@@ -17,6 +17,7 @@ import sys
 import pytest
 from unittest import mock
 import importlib
+from tbe.common.platform import set_current_compile_soc_info
 
 THIS_FILE_NAME = __file__
 FILE_PATH = os.path.dirname(os.path.realpath(THIS_FILE_NAME))
@@ -28,6 +29,10 @@ GLODEN_FILE_PATH = os.path.join(FILE_PATH, "./golden")
 
 from utils import validate_codegen_output, validate_compile_options, compare_files
 from superkernel.super_kernel import *
+
+def SetCurrentSocInfo(soc: str):
+    set_current_compile_soc_info(soc)
+    global_var_storage.set_variable("ascendc_short_soc_version", get_soc_spec("SHORT_SOC_VERSION"))
 
 sub_op_add_json = {
     "binFileName": "te_op_add",
@@ -350,6 +355,96 @@ wait_flag_dev(AscendC::SYNC_AIV_ONLY_ALL);
         super_operator.debug_sync_all_mode = SuperKernelDebugSyncAllMode.DebugSyncAllDisable
         code_gen = gen_op_end_debug_sync_all(super_operator)
         assert code_gen == ""
+
+    def test_print_params_addr(self):
+        set_current_compile_soc_info("Ascend910B1")
+        kernel_info = {
+            "op_list": [],
+        }
+        super_operator = SuperOperatorInfos(kernel_info, "test_print_params_addr")
+        super_operator.super_kernel_params = ["param1", "param2"]
+        code_gen = print_params_addr(super_operator.super_kernel_params)
+        result = ''
+        index = 0
+        result += 'AscendC::printf("ffts_addr: %p\\n", ffts_addr); //para index: 0\n'
+        index += 1
+        for param in super_operator.super_kernel_params:
+            result += f'AscendC::printf("{param}: %p\\n", {param}); //para index: {index}\n'
+            index += 1
+        assert code_gen == result
+        
+    def test_tpl_of_gen_switch_case_call(self):
+        kernel_info = {
+            "op_list": [],
+        }
+        info_dict = {
+            "bin_path": "",
+            "json_path": "",
+            "kernel_name": "add"
+        }
+        with mock.patch("json.load", return_value=sub_op_add_json):
+            sub_operator = SubOperatorInfos(0, info_dict, 0, {})
+            super_operator = SuperOperatorInfos(kernel_info, "test_tpl_of_gen_switch_case_call")
+
+            super_operator.kernel_type = KernelMetaType.KERNEL_TYPE_AIC_ONLY
+            code_gen = tpl_of_gen_switch_case_call(sub_operator.start_block_idx, sub_operator, super_operator)
+            # print("AIC---")
+            # print(code_gen)
+
+            super_operator.kernel_type = KernelMetaType.KERNEL_TYPE_AIV_ONLY
+            code_gen = tpl_of_gen_switch_case_call(sub_operator.start_block_idx, sub_operator, super_operator)
+            assert "AscendC::GetBlockIdx" in code_gen
+            # print("\nAIV---")
+            # print(code_gen)
+            # print("------end_test_tpl")
+    def test_gen_switch_case_call_block_of_dynamic_op(self):
+        kernel_info = {
+            "op_list": [],
+        }
+        info_dict = {
+            "bin_path": "",
+            "json_path": "",
+            "kernel_name": "add"
+        }
+        with mock.patch("json.load", return_value=sub_op_add_json):
+            sub_operator = SubOperatorInfos(0, info_dict, 0, {})
+            super_operator = SuperOperatorInfos(kernel_info, "test_gen_switch_case_call_block_of_dynamic_op")
+            pre_sub_operator = SubOperatorInfos(0, info_dict, 0, {})
+            next_sub_operator = SubOperatorInfos(0, info_dict, 0, {})
+
+            sub_operator.sub_op_task_type = SubOperatorType.DYNAMIC_OP
+            sub_operator.switch_func_called_flag = False
+
+            pre_sub_operator = None
+            super_operator.enable_double_stream = False
+
+            code_gen = gen_switch_case_call_block_of_dynamic_op(super_operator, next_sub_operator, sub_operator, pre_sub_operator)
+
+            assert "pipe_barrier(PIPE_ALL);\n" in code_gen and "AscendC::SyncAll<false>(); // reason3: dynamic gen_switch_case_block when no pre op\n" in code_gen
+    
+    def test_gen_clear_wait_sync_addr_code(self):
+        kernel_info = {
+            "op_list": [],
+        }
+        info_dict = {
+            "bin_path": "",
+            "json_path": "",
+            "kernel_name": "add"
+        }
+        with mock.patch("json.load", return_value=sub_op_add_json):
+            super_operator = SuperOperatorInfos(kernel_info, "test_gen_clear_wait_sync_addr_code")
+            super_operator.info_base = [SubOperatorInfos(0, info_dict, 0, {}), SubOperatorInfos(0, info_dict, 0, {})]
+            for op in super_operator.info_base:
+                op.recv_event_list = info_dict.get('recv_event_list', [100, 101])
+            super_operator.info_base[0].kernel_type = KernelMetaType.KERNEL_TYPE_AIC_ONLY
+            super_operator.info_base[1].kernel_type = KernelMetaType.KERNEL_TYPE_AIV_ONLY
+            code_gen = gen_clear_wait_sync_addr_code(super_operator)
+
+            assert "if ASCEND_IS_AIC {\n" in code_gen and f"    if (get_block_idx() == 0) {{\n" in code_gen
+            assert "if ASCEND_IS_AIV {\n" in code_gen and f"    if (AscendC::GetBlockIdx() == 0) {{\n" in code_gen
+            assert f"*(reinterpret_cast<__gm__ uint64_t*>" in code_gen
+
+
 
 if __name__ == "__main__":
     pytest.main()
