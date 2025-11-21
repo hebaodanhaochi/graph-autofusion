@@ -444,6 +444,47 @@ wait_flag_dev(AscendC::SYNC_AIV_ONLY_ALL);
             assert "if ASCEND_IS_AIV {\n" in code_gen and f"    if (AscendC::GetBlockIdx() == 0) {{\n" in code_gen
             assert f"*(reinterpret_cast<__gm__ uint64_t*>" in code_gen
 
+    def test_process_gen_stream_send_code(self):
+        kernel_info = {
+            "op_list": [],
+        }
+        info_dict = {
+            "bin_path": "",
+            "json_path": "",
+            "kernel_name": "add"
+        }
+        super_operator = SuperOperatorInfos(kernel_info, "test_process_gen_stream_send_code")
+        super_operator.cub_op_list = [SubOperatorInfos(1, info_dict, 0, {})]
+        super_operator.vec_op_list = [SubOperatorInfos(1, info_dict, 0, {})]
+        op = SubOperatorInfos(0, info_dict, 0, {})
+        arch = 'aic'
+        need_flag = True
+        
+        with mock.patch("json.load", return_value=sub_op_add_json):
+            arch = 'aic'
+            need_flag = True
+            code = "init_code_str"
+            code_gen = process_gen_stream_send_code(super_operator, op, arch, need_flag, code)
+            assert "init_code_str" in code_gen
+
+            arch = 'aic'
+            need_flag = False
+            code = "init_code_str"
+            code = "init_code_str"
+            code_gen = process_gen_stream_send_code(super_operator, op, arch, need_flag, code)
+            assert f"   pipe_barrier(PIPE_ALL);\n" in code_gen
+
+            arch = 'aiv'
+            need_flag = True
+            code = "init_code_str"
+            code_gen = process_gen_stream_send_code(super_operator, op, arch, need_flag, code)
+            assert "init_code_str" in code_gen
+
+            arch = 'aiv'
+            need_flag = False
+            code = "init_code_str"
+            code_gen = process_gen_stream_send_code(super_operator, op, arch, need_flag, code)
+            assert f"   pipe_barrier(PIPE_ALL);\n" in code_gen
 
 
 if __name__ == "__main__":
