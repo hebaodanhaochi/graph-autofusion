@@ -17,7 +17,6 @@ import sys
 import pytest
 from unittest import mock
 import importlib
-from tbe.common.platform import set_current_compile_soc_info
 
 THIS_FILE_NAME = __file__
 FILE_PATH = os.path.dirname(os.path.realpath(THIS_FILE_NAME))
@@ -29,10 +28,6 @@ GLODEN_FILE_PATH = os.path.join(FILE_PATH, "./golden")
 
 from utils import validate_codegen_output, validate_compile_options, compare_files
 from superkernel.super_kernel import *
-
-def SetCurrentSocInfo(soc: str):
-    set_current_compile_soc_info(soc)
-    global_var_storage.set_variable("ascendc_short_soc_version", get_soc_spec("SHORT_SOC_VERSION"))
 
 sub_op_add_json = {
     "binFileName": "te_op_add",
