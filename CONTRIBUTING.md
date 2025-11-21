@@ -8,6 +8,7 @@
 5. 其他注意事项
 详情可以参考[cann-community](https://gitcode.com/cann/community)。
 
+
 除此之外，开发者准备本地代码与提交PR时需要重点关注如下几点：
 
 1. 提交PR时，请按照PR模板仔细填写本次PR的业务背景、目的、方案等信息。
