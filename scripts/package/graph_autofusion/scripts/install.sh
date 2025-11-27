@@ -19,7 +19,7 @@ version_compat_func_path="${curpath}/version_compatiable.inc"
 common_func_v2_path="${curpath}/common_func_v2.inc"
 version_cfg_path="${curpath}/version_cfg.inc"
 graph_autofusion_func_path="${curpath}/graph_autofusion_func.sh"
-pkg_version_path="${curpath}/../../version.info"
+pkg_version_path="${curpath}/../version.info"
 install_info_old="/etc/ascend_install.info"
 run_dir="$(echo "$2" | cut -d'-' -f 3-)"
  
@@ -1236,7 +1236,7 @@ else
 fi
  
 if [ "$pkg_is_multi_version" = "true" ] && [ "$hetero_arch" != "y" ]; then
-    default_dir="${pkg_install_path}/$pkg_version_dir/graph_autofusion"
+    default_dir="${pkg_install_path}/$pkg_version_dir/share/info/graph_autofusion"
 else
     default_dir="${pkg_install_path}/graph_autofusion"
 fi
@@ -1318,7 +1318,7 @@ if [ "$input_install_for_all" = "n" ]; then
     fi
 fi
  
-uninstall_none_multi_version "$pkg_install_path/graph_autofusion"
+uninstall_none_multi_version "$pkg_install_path/share/info/graph_autofusion"
 check_install_for_all
 create_default_install_dir_for_common_user
 log_base_version
