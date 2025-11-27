@@ -42,11 +42,11 @@ def gen_symbol_rename_file(dynamic_func_names, rename_file_path_list, split_mode
                 kernel_name = kernel_info_of_tiling_key[arch_name]
                 for i in range(1, split_mode):
                     new_kernel_name = f'{kernel_name}_split{i}'
-                    lines_list[i - 1].append(f'{kernel_name} {new_kernel_name}')
-                    new_kernel_names_list[i - 1].append(new_kernel_name)
+                    lines_list[i-1].append(f'{kernel_name} {new_kernel_name}')
+                    new_kernel_names_list[i-1].append(new_kernel_name)
     for i in range(1, split_mode):
-        with open(rename_file_path_list[i - 1], 'w', encoding='utf-8') as file:
-            for line in lines_list[i - 1]:
+        with open(rename_file_path_list[i-1], 'w', encoding='utf-8') as file:
+            for line in lines_list[i-1]:
                 file.write(line + '\n')
     return new_kernel_names_list
 
@@ -89,7 +89,7 @@ class SuperOperatorInfos:
         self.creat_compile_log()
         self.info_base = []
         self.super_kernel_params = []
-        self.enable_double_stream: bool = False
+        self.enable_double_stream:bool = False
         self.op_options = parse_super_kernel_options(kernel_infos.get("super_kernel_options", ""))
         self.split_mode = self.op_options.get('split-mode', 4)
         self.profiling_mode = self.op_options.get('profiling', SuperKernelProfilingMode.ProfilingDisable)
@@ -751,19 +751,48 @@ f"ERROR: super kernel do not support self send/receive pair within 1 real stream
 
     def gen_compile_info(self):
         options = ["-x", "cce"]
-        bisheng = os.environ.get('BISHENG_REAL_PATH')
-        if bisheng is None:
-            bisheng = shutil.which("bisheng")
-        if bisheng is not None:
-            bisheng_path = os.path.dirname(bisheng)
-            tikcpp_path = os.path.realpath(os.path.join(bisheng_path, "..", "..", "tikcpp"))
+        ascend_home_path = os.environ.get('ASCEND_HOME_PATH')
+        import platform
+        archlinux = platform.machine()
+        if ascend_home_path is None or ascend_home_path == '':
+            asc_opc_path = shutil.which("asc_opc")	
+            if asc_opc_path is not None:	
+                asc_opc_path_link = os.path.dirname(asc_opc_path)
+                asc_opc_real_path = os.path.realpath(asc_opc_path_link)
+                ascend_home_path = os.path.realpath(	
+                        os.path.join(asc_opc_real_path, "..", ".."))
+            else:	
+                ascend_home_path = "/usr/local/Ascend/latest"
+
+        if 'x86' in archlinux:
+            asc_path = os.path.realpath(os.path.join(ascend_home_path, "x86_64-linux", "asc"))
         else:
-            tikcpp_path = os.path.realpath("/usr/local/Ascend/latest/compiler/tikcpp")
-        options.append("-I" + tikcpp_path)
-        options.append("-I" + os.path.join(tikcpp_path, "..", "..", "include"))
-        options.append("-I" + os.path.join(tikcpp_path, "tikcfw"))
-        options.append("-I" + os.path.join(tikcpp_path, "tikcfw", "impl"))
-        options.append("-I" + os.path.join(tikcpp_path, "tikcfw", "interface"))
+            asc_path = os.path.realpath(os.path.join(ascend_home_path, "aarch64-linux", "asc"))
+        if asc_path is None:
+            asc_path = os.path.realpath(os.path.join(ascend_home_path, "compiler", "asc"))
+        
+        options.append("-I" + os.path.join(asc_path, "impl", "adv_api"))
+        options.append("-I" + os.path.join(asc_path, "impl", "basic_api"))
+        options.append("-I" + os.path.join(asc_path, "impl", "c_api"))
+        options.append("-I" + os.path.join(asc_path, "impl", "micro_api"))
+        options.append("-I" + os.path.join(asc_path, "impl", "simt_api"))
+        options.append("-I" + os.path.join(asc_path, "impl", "utils"))
+        options.append("-I" + os.path.join(asc_path, "include"))
+        options.append("-I" + os.path.join(asc_path, "include", "adv_api"))
+        options.append("-I" + os.path.join(asc_path, "include", "basic_api"))
+        options.append("-I" + os.path.join(asc_path, "include", "aicpu_api"))
+        options.append("-I" + os.path.join(asc_path, "include", "c_api"))
+        options.append("-I" + os.path.join(asc_path, "include", "micro_api"))
+        options.append("-I" + os.path.join(asc_path, "include", "simt_api"))
+        options.append("-I" + os.path.join(asc_path, "include", "utils"))
+        options.append("-I" + os.path.join(asc_path, "..", "ascendc", "act"))
+        options.append("-I" + os.path.join(asc_path, "impl"))
+        options.append("-I" + os.path.join(asc_path, "..", "tikcpp"))
+        options.append("-I" + os.path.join(asc_path, "..", "..", "include"))
+        options.append("-I" + os.path.join(asc_path, "..", "..", "include", "ascendc"))
+        options.append("-I" + os.path.join(asc_path, "..", "tikcpp", "tikcfw"))
+        options.append("-I" + os.path.join(asc_path, "..", "tikcpp", "tikcfw", "impl"))
+        options.append("-I" + os.path.join(asc_path, "..", "tikcpp", "tikcfw", "interface"))
         exist_dynamic_sub_ops = False
 
         param_offset = []
@@ -836,9 +865,9 @@ gen_symbol_rename_file(dynamic_func_names, rename_file_path_list, sub_operator.s
                 for i in range(1, sub_operator.split_mode):
                     cur_operator_info = {}
                     split_o_path = \
-split_dynamic_o_in_super_kernel(orign_bin_path, rename_file_path_list[i - 1], i, self.compile_log_path)
+split_dynamic_o_in_super_kernel(orign_bin_path, rename_file_path_list[i-1], i, self.compile_log_path)
                     cur_operator_info["dynamic_bin"] = split_o_path
-                    cur_operator_info["sub_kernel_names"] = new_kernel_names_list[i - 1]
+                    cur_operator_info["sub_kernel_names"] = new_kernel_names_list[i-1]
                     sub_operator_info.append(cur_operator_info)
                 if "dump_cce" in get_op_debug_config():
                     for rename_file in rename_file_path_list:
