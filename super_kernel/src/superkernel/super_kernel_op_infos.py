@@ -865,9 +865,9 @@ gen_symbol_rename_file(dynamic_func_names, rename_file_path_list, sub_operator.s
                 for i in range(1, sub_operator.split_mode):
                     cur_operator_info = {}
                     split_o_path = \
-split_dynamic_o_in_super_kernel(orign_bin_path, rename_file_path_list[i-1], i, self.compile_log_path)
+split_dynamic_o_in_super_kernel(orign_bin_path, rename_file_path_list[i - 1], i, self.compile_log_path)
                     cur_operator_info["dynamic_bin"] = split_o_path
-                    cur_operator_info["sub_kernel_names"] = new_kernel_names_list[i-1]
+                    cur_operator_info["sub_kernel_names"] = new_kernel_names_list[i - 1]
                     sub_operator_info.append(cur_operator_info)
                 if "dump_cce" in get_op_debug_config():
                     for rename_file in rename_file_path_list:
