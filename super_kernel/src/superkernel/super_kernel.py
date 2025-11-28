@@ -184,7 +184,9 @@ def tpl_of_gen_switch_case_call(block_idx, dynamic_operator, super_operator):
     else:
         condition_code = f"AscendC::GetBlockIdx"
         core_type = "ASCEND_IS_AIV"
+    # icache on aiv has 8 * 2k 
     aiv_func_list = dynamic_operator._gen_preload_list_with_num('aiv_func_addr', 8)
+    # icache on aic has 16 * 2k 
     aic_func_list = dynamic_operator._gen_preload_list_with_num('aic_func_addr', 16)
     # need judge kernel type by tiling key
     if super_operator.kernel_type in [KernelMetaType.KERNEL_TYPE_AIV_ONLY, KernelMetaType.KERNEL_TYPE_MIX_AIV_1_0]:
@@ -447,6 +449,7 @@ event_list:{sub_operator.recv_event_list}")
 
         tmp_code, enable_syncall_flag = gen_feed_syncall_var_init_code(super_operator, sub_operator)
         super_kernel_file += indent_code_func(tmp_code)
+        # 0x0 represents record the time of super kernel op, 0x4 is notify event, 0x8 is sub op, 0xC is wait event
         if super_operator.profiling_mode is SuperKernelProfilingMode.ProfilingEnable:
             super_kernel_file += \
                 indent_code_func(f"RecordProfiling({super_operator.info_base.index(sub_operator) + 1}, 0x8, true);\n")
@@ -573,6 +576,7 @@ __aicore__ inline void InitProfiling(uint32_t taskId, GM_ADDR profilingPtr)
 
 def gen_profiling_start_and_end_record(super_operator, is_start):
     code = ""
+    # 0x0 represents record the time of super kernel op, 0x4 is notify event, 0x8 is sub op, 0xC is wait event
     if super_operator.profiling_mode is SuperKernelProfilingMode.ProfilingEnable:
         if is_start:
             code = f"RecordProfiling(0, 0, true);\n"
@@ -608,7 +612,7 @@ def gen_2_real_stream_super_kernel_file(super_operator):
             continue
         super_kernel_file += \
             gen_2_real_stream_code_by_arch(super_operator, arch, super_kernel_params_str, exits_dynamic_op, sub_ops)
-
+    # func align default size is 512
     align_size = super_operator.op_options.get('func-align', 512)
     func_attribute = gen_func_align_attribute(align_size)
 
@@ -624,6 +628,7 @@ auto_gen_{super_operator.kernel_name}_kernel(void) {{\n"
     if super_operator.timestamp_option:
         is_mix = super_operator.kernel_type in \
             [KernelMetaType.KERNEL_TYPE_MIX_AIC_1_1, KernelMetaType.KERNEL_TYPE_MIX_AIC_1_2]
+        # each core allocates 1 MB for dump, 1048576 = 1 * 1024 *1024
         super_kernel_file += gen_super_dump_code(is_mix, 1048576, super_operator.workspace_size)
         if super_operator.profiling_mode is SuperKernelProfilingMode.ProfilingEnable:
             profiling_offset = ws_offset + 1
@@ -715,7 +720,11 @@ def gen_clear_syncall_worskspace(super_operator):
     gen_code = ""
     if super_operator.feed_sync_all_mode == SuperKernelFeedSyncAllMode.FeedSyncAllDisable:
         return gen_code
+     # To init workspace data, firstly init 512 Bytes to 0 in l1/ub buffer, 
+     # and repeatedly copy this data to gm according to the total init data amount
     if super_operator.kernel_type == KernelMetaType.KERNEL_TYPE_MIX_AIC_1_0:
+        # 0x10010 is config of create_cbuf_matrix, represents set the value of 512 Bytes to 0
+        # 512 represents the number of zero data copy to gm
         gen_code += \
 f"""
 if ASCEND_IS_AIC {{
@@ -822,6 +831,7 @@ def gen_sync_and_event_code(super_operator, pre_sub_operator, sub_operator):
             sync_and_event_code += "// reason3: for continues notify/wait event\n"
             sync_and_event_code += \
                     indent_code_func(get_sync_code_by_kernel_type(super_operator.kernel_type))
+    
     else:
         if len(sub_operator.recv_event_list) != 0:
             sync_and_event_code += indent_code_func(sub_operator.wait_block)
@@ -852,6 +862,7 @@ def gen_super_kernel_file(super_operator):
             exits_dynamic_op = True
         super_operator.sub_decl_list[sub_operator.kernel_name] = '1'
 
+    # func align default size is 512
     align_size = super_operator.op_options.get('func-align', 512)
     func_attribute = gen_func_align_attribute(align_size)
     super_kernel_file += f"extern \"C\"  __global__ {func_attribute} __aicore__ void \
@@ -869,6 +880,7 @@ auto_gen_{super_operator.kernel_name}_kernel(void) {{\n"
     if super_operator.timestamp_option:
         is_mix = super_operator.kernel_type in \
             [KernelMetaType.KERNEL_TYPE_MIX_AIC_1_1, KernelMetaType.KERNEL_TYPE_MIX_AIC_1_2]
+        # each core allocates 1 MB for dump, 1048576 = 1 * 1024 *1024
         super_kernel_file += gen_super_dump_code(is_mix, 1048576, super_operator.workspace_size)
         if super_operator.profiling_mode is SuperKernelProfilingMode.ProfilingEnable:
             profiling_offset = ws_offset + 1

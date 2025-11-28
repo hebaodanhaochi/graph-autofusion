@@ -42,11 +42,11 @@ def gen_symbol_rename_file(dynamic_func_names, rename_file_path_list, split_mode
                 kernel_name = kernel_info_of_tiling_key[arch_name]
                 for i in range(1, split_mode):
                     new_kernel_name = f'{kernel_name}_split{i}'
-                    lines_list[i-1].append(f'{kernel_name} {new_kernel_name}')
-                    new_kernel_names_list[i-1].append(new_kernel_name)
+                    lines_list[i - 1].append(f'{kernel_name} {new_kernel_name}')
+                    new_kernel_names_list[i - 1].append(new_kernel_name)
     for i in range(1, split_mode):
-        with open(rename_file_path_list[i-1], 'w', encoding='utf-8') as file:
-            for line in lines_list[i-1]:
+        with open(rename_file_path_list[i - 1], 'w', encoding='utf-8') as file:
+            for line in lines_list[i - 1]:
                 file.write(line + '\n')
     return new_kernel_names_list
 
@@ -89,7 +89,7 @@ class SuperOperatorInfos:
         self.creat_compile_log()
         self.info_base = []
         self.super_kernel_params = []
-        self.enable_double_stream:bool = False
+        self.enable_double_stream: bool = False
         self.op_options = parse_super_kernel_options(kernel_infos.get("super_kernel_options", ""))
         self.split_mode = self.op_options.get('split-mode', 4)
         self.profiling_mode = self.op_options.get('profiling', SuperKernelProfilingMode.ProfilingDisable)
