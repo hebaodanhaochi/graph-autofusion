@@ -111,6 +111,7 @@ class SubOperatorInfos:
 
     def gen_profiling_for_notify(self, index, end_flag):
         code = ""
+        # 0x0 represents record the time of super kernel op, 0x4 is notify event, 0x8 is sub op, 0xC is wait event
         if self.profiling_mode is SuperKernelProfilingMode.ProfilingDisable:
             return code
         if end_flag is False:
@@ -121,6 +122,7 @@ class SubOperatorInfos:
 
     def gen_profiling_for_wait(self, index, end_flag):
         code = ""
+        # 0x0 represents record the time of super kernel op, 0x4 is notify event, 0x8 is sub op, 0xC is wait event
         if self.profiling_mode is SuperKernelProfilingMode.ProfilingDisable:
             return code
         if end_flag is False:
@@ -553,6 +555,7 @@ param_base[{dynamic_extra_param_offset + 1}], param_base[{dynamic_extra_param_of
                     AscendCLogLevel.LOG_WARNING)
             return 0
 
+        # icache on aiv has 8 * 2k, max text length set to min(real text length, 8 * 2k)
         for line in result.stdout.splitlines():
             if '.text' in line:
                 parts = line.split()
@@ -764,6 +767,7 @@ f"""else {{
 
 
     def _gen_preload_list(self, aicore_kernel_name, text_len):
+        # pre_load data in 2k units, as preload(ptr, N) will preload N * 2048 lines
         return self._gen_preload_list_with_num(aicore_kernel_name, math.ceil(text_len / 2048))
 
 
@@ -771,7 +775,7 @@ f"""else {{
         params_with_type = ', '.join([f"GM_ADDR {param}" for param in self.kernel_params])
         chip_version = CommonUtility.get_chip_version()
 
-        #generate date cache preload for sub operator
+        # generate date cache preload for sub operator
         self.data_cache_preload_call += f"// begin add dc preload of sub_operator: {self.kernel_name}\n"
         len_of_param = len(self.kernel_params)
         if self.index == 0 and not CommonUtility.is_c310():
