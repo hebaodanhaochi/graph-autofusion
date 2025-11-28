@@ -14,9 +14,9 @@ super kernel
 """
 import os
 import stat
-from tbe.tikcpp.global_storage import global_var_storage
 from tbe.tikcpp.super_kernel_utility import KernelMetaType, \
     CommonUtility, gen_func_align_attribute
+from tbe.tikcpp.global_storage import global_var_storage
 from tbe.tikcpp.super_kernel_op_compile import super_kernel_compile, gen_file_header
 from tbe.tikcpp.super_kernel_constants import SuperKernelPreLoadMode, SuperKernelDataCacheMode, \
     SuperKernelEarlyStartMode, SubOperatorType, SuperKernelDebugDcciAllMode, SuperKernelDebugSyncAllMode, \
