@@ -378,7 +378,6 @@ wait_flag_dev(AscendC::SYNC_AIV_ONLY_ALL);
                 result += f'AscendC::printf("{param}: %p\\n", {param}); //para index: {index}\n'
                 index += 1
             assert code_gen == result
-
     @staticmethod
     def test_tpl_of_gen_switch_case_call():
         kernel_info = {
@@ -470,7 +469,6 @@ wait_flag_dev(AscendC::SYNC_AIV_ONLY_ALL);
         op = SubOperatorInfos(0, info_dict, 0, {})
         arch = 'aic'
         need_flag = True
-
         with mock.patch("json.load", return_value=sub_op_add_json):
             arch = 'aic'
             need_flag = True
@@ -661,7 +659,6 @@ wait_flag_dev(AscendC::SYNC_AIV_ONLY_ALL);
                                                           super_kernel_params_str, \
                                                           exits_dynamic_op, \
                                                           sub_ops)
-
                 assert "AscendC::PreLoad(8);" in code_gen
 
                 super_operator.preload_mode = SuperKernelPreLoadMode.PreLoadStepByStep

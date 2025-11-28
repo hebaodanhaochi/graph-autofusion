@@ -74,13 +74,16 @@ sub_op_add_json = {
 
 
 class TestSuperKernelOpInfos:
-    def setup_method(self):
+    @staticmethod
+    def setup_method():
         print(f"---------------SetUp---------------")
 
-    def teardown_method(self):
+    @staticmethod
+    def teardown_method():
         print(f"--------------TearDown-------------")
 
-    def test_gen_symbol_rename_file(self, tmp_dir):
+    @staticmethod
+    def test_gen_symbol_rename_file(tmp_dir):
         info_dict = {
             "bin_path": "",
             "json_path": "",
@@ -106,7 +109,8 @@ class TestSuperKernelOpInfos:
                                                                    sub_operator.split_mode)
                     assert ["cube_kernel_name_split1"] in new_kernel_names_list
 
-    def test_split_dynamic_o_in_super_kernel(self, tmp_dir):
+    @staticmethod
+    def test_split_dynamic_o_in_super_kernel(tmp_dir):
         kernel_info = {
             "op_list": [],
         }
@@ -249,6 +253,358 @@ class TestSuperKernelOpInfos:
             pre_op.kernel_type = KernelMetaType.KERNEL_TYPE_AIC_ONLY
             current_op.kernel_type = KernelMetaType.KERNEL_TYPE_AIV_ONLY
             assert super_operator.gen_sync_name(pre_op, current_op) == "cub:vec"
+
+    @staticmethod
+    def test_insert_sync_event():
+        kernel_info = {"op_list": []}
+        info_dict = {
+            "bin_path": "",
+            "json_path": "",
+            "kernel_name": "test_op"
+        }
+        
+        with mock.patch("json.load", return_value=sub_op_add_json):
+            super_operator = SuperOperatorInfos(kernel_info, "test_insert_sync_event")
+            pre_op = SubOperatorInfos(0, info_dict, 0, {})
+            current_op = SubOperatorInfos(1, info_dict, 0, {})
+            
+            pre_op.kernel_type = KernelMetaType.KERNEL_TYPE_AIC_ONLY
+            current_op.kernel_type = KernelMetaType.KERNEL_TYPE_AIV_ONLY
+            pre_op.kernel_name_for_multi_stream = "pre_op_kernel_name"
+            current_op.kernel_name_for_multi_stream = "current_op_kernel_name"
+            super_operator.cub_op_list = [pre_op]
+            super_operator.vec_op_list = [current_op]
+            super_operator.insert_sync_event(pre_op, current_op)
+            assert len(pre_op.send_info) > 0
+            assert len(current_op.recv_info) > 0
+
+            pre_op.kernel_type = KernelMetaType.KERNEL_TYPE_AIV_ONLY
+            current_op.kernel_type = KernelMetaType.KERNEL_TYPE_AIC_ONLY
+            super_operator.cub_op_list = [current_op]
+            super_operator.vec_op_list = [pre_op]
+            super_operator.insert_sync_event(pre_op, current_op)
+            assert len(pre_op.send_info) > 0
+            assert len(current_op.recv_info) > 0
+
+    @staticmethod
+    def test_insert_sync_by_stream_idx():
+        kernel_info = {"op_list": []}
+        info_dict = {
+            "bin_path": "",
+            "json_path": "",
+            "kernel_name": "test_op"
+        }
+        
+        with mock.patch("json.load", return_value=sub_op_add_json):
+            super_operator = SuperOperatorInfos(kernel_info, "test_insert_sync_by_stream_idx")
+            op1 = SubOperatorInfos(0, info_dict, 0, {})
+            op1.stream_index = 0
+            op1.kernel_type = KernelMetaType.KERNEL_TYPE_AIC_ONLY
+            op2 = SubOperatorInfos(1, info_dict, 0, {})
+            op2.stream_index = 0
+            op2.kernel_type = KernelMetaType.KERNEL_TYPE_AIV_ONLY
+            super_operator.info_base = [op1, op2]
+            super_operator.cub_op_list = [op1]
+            super_operator.vec_op_list = [op2]
+            
+            super_operator.insert_sync_by_stream_idx()
+            assert len(op1.send_info) > 0
+            assert len(op2.recv_info) > 0
+    
+    @staticmethod
+    def test_insert_sync_by_event():
+        kernel_info = {"op_list": []}
+        info_dict = {
+            "bin_path": "",
+            "json_path": "",
+            "kernel_name": "test_op"
+        }
+        
+        with mock.patch("json.load", return_value=sub_op_add_json):
+            super_operator = SuperOperatorInfos(kernel_info, "test_insert_sync_by_event")
+            
+            op1 = SubOperatorInfos(0, info_dict, 0, {})
+            op1.send_event_list = [100]
+            op1.kernel_type = KernelMetaType.KERNEL_TYPE_AIC_ONLY
+            
+            op2 = SubOperatorInfos(0, info_dict, 0, {})
+            op2.recv_event_list = [100]
+            op2.kernel_type = KernelMetaType.KERNEL_TYPE_AIV_ONLY
+            
+            super_operator.info_base = [op1, op2]
+            super_operator.cub_op_list = [op1]
+            super_operator.vec_op_list = [op2]
+            
+            super_operator.insert_sync_by_event()
+            assert len(op1.send_info) > 0
+            assert len(op2.recv_info) > 0
+
+    @staticmethod
+    def test_insert_sync_for_notify():
+        kernel_info = {"op_list": []}
+        info_dict = {
+            "bin_path": "",
+            "json_path": "",
+            "kernel_name": "test_op"
+        }
+        
+        with mock.patch("json.load", return_value=sub_op_add_json):
+            super_operator = SuperOperatorInfos(kernel_info, "test_sync_notify")
+            
+            op1 = SubOperatorInfos(0, info_dict, 0, {})
+            op1.kernel_type = KernelMetaType.KERNEL_TYPE_MIX_AIC_1_1
+            op1.notify_block = {'aic': 'notify_code', 'aiv': 'notify_code'}
+            op1.tmp_notify_block = {'aic': 'tmp_notify', 'aiv': 'tmp_notify'}
+            op1.stream_index = 0
+            op1.send_info = ['cub']
+            
+            op2 = SubOperatorInfos(1, info_dict, 0, {})
+            op2.kernel_type = KernelMetaType.KERNEL_TYPE_AIC_ONLY
+            op2.stream_index = 1
+            op2.kernel_name_for_multi_stream = 'cub'
+            
+            super_operator.info_base = [op1, op2]
+            super_operator.cub_op_list = [op1]
+            super_operator.vec_op_list = [op2]
+            
+            super_operator.insert_sync_for_notify()
+
+    @staticmethod
+    def test_remove_info_by_name():
+        kernel_info = {"op_list": []}
+        info_dict = {
+            "bin_path": "",
+            "json_path": "",
+            "kernel_name": "test_op"
+        }
+        
+        with mock.patch("json.load", return_value=sub_op_add_json):
+            super_operator = SuperOperatorInfos(kernel_info, "test_remove_info_by_name")
+            
+            op1 = SubOperatorInfos(0, info_dict, 0, {})
+            op1.kernel_name_for_multi_stream = "op1"
+            op1.send_info = {"op1": "cub:vec"}
+            
+            op2 = SubOperatorInfos(1, info_dict, 0, {})
+            op2.recv_info = {"op2": "cub:vec"}
+            
+            super_operator.info_base = [op1, op2]
+            
+            super_operator.remove_info_by_name("op1", "op2", True, "")
+            assert "op2" not in op1.recv_info
+
+            super_operator.remove_info_by_name("op1", "op2", False, "")
+            assert "op2" not in op1.send_info
+            
+            super_operator.remove_info_by_name("op1", "op2", True, "new_content")
+            assert op1.recv_info.get("op2") == "new_content"
+
+            super_operator.remove_info_by_name("op1", "op2", False, "new_content")
+            assert op1.send_info.get("op2") == "new_content"
+
+    @staticmethod
+    def test_get_remain_events():
+        kernel_info = {"op_list": []}
+        
+        with mock.patch("json.load", return_value=sub_op_add_json):
+            super_operator = SuperOperatorInfos(kernel_info, "test_get_remain_events")
+            
+            origin_events = "cub:vec;vec:cub;cub:cub"
+            delete_event = "vec:cub"
+            
+            result = super_operator.get_remain_events(origin_events, delete_event)
+            assert result == "cub:vec;cub:cub"
+
+    @staticmethod
+    def test_get_idx():
+        kernel_info = {"op_list": []}
+        info_dict = {
+            "bin_path": "",
+            "json_path": "",
+            "kernel_name": "test_op"
+        }
+        
+        with mock.patch("json.load", return_value=sub_op_add_json):
+            super_operator = SuperOperatorInfos(kernel_info, "test_get_idx")
+            
+            op1 = SubOperatorInfos(0, info_dict, 0, {})
+            op1.kernel_name_for_multi_stream = "op1"
+            
+            op2 = SubOperatorInfos(1, info_dict, 0, {})
+            op2.kernel_name_for_multi_stream = "op2"
+            
+            super_operator.vec_op_list = [op1]
+            super_operator.cub_op_list = [op2]
+            
+            idx = super_operator.get_idx("op1", True)
+            assert idx == 0
+            
+            idx = super_operator.get_idx("op2", False)
+            assert idx == 0
+
+    @staticmethod
+    def test_judge_remove():
+        kernel_info = {"op_list": []}
+        info_dict = {
+            "bin_path": "",
+            "json_path": "",
+            "kernel_name": "test_op"
+        }
+        
+        with mock.patch("json.load", return_value=sub_op_add_json):
+            super_operator = SuperOperatorInfos(kernel_info, "test_judge_remove")
+            
+            op1 = SubOperatorInfos(0, info_dict, 0, {})
+            op1.kernel_name_for_multi_stream = "op1"
+            op1.recv_info = {"op2": "cub:vec"}
+            op2 = SubOperatorInfos(1, info_dict, 0, {})    
+            op2.kernel_name_for_multi_stream = "op2"        
+            super_operator.cub_op_list = [op1, op2]
+            super_operator.vec_op_list = [op1, op2]
+            result = super_operator.judge_remove("op1", "op2", True)
+            assert result == True
+
+            op1.recv_info = {"op1": "cub:vec"}
+            result = super_operator.judge_remove("op1", "op2", True)
+            assert result == False
+
+            op1 = SubOperatorInfos(0, info_dict, 0, {})
+            op1.kernel_name_for_multi_stream = "op1"
+            op1.recv_info = {"op2": "vec:cub"}
+            op2 = SubOperatorInfos(1, info_dict, 0, {})
+            op2.kernel_name_for_multi_stream = "op2"
+            super_operator.cub_op_list = [op1, op2]
+            super_operator.vec_op_list = [op1, op2]
+            result = super_operator.judge_remove("op1", "op2", False)
+            assert result == True
+
+            op1.recv_info = {"op1": "vec:cub"}
+            result = super_operator.judge_remove("op1", "op2", False)
+            assert result == False
+
+    @staticmethod
+    def test_remove_crossed_line_sync():
+        kernel_info = {"op_list": []}
+        info_dict = {
+            "bin_path": "",
+            "json_path": "",
+            "kernel_name": "test_op"
+        }
+        
+        with mock.patch("json.load", return_value=sub_op_add_json):
+            super_operator = SuperOperatorInfos(kernel_info, "test_remove_crossed_line_sync")
+            op1 = SubOperatorInfos(0, info_dict, 0, {})
+            op1.kernel_name_for_multi_stream = "op1"
+            op2 = SubOperatorInfos(1, info_dict, 0, {})    
+            op2.kernel_name_for_multi_stream = "op2"
+            super_operator.cub_op_list = [op1, op2]
+            super_operator.vec_op_list = [op1, op2]
+
+            op1.send_info = {"op2": "cub:vec"}
+            op1.recv_info = {"op2": "cub:vec"}
+            super_operator.remove_crossed_line_sync()
+
+            op1.send_info = {"op2": "vec:cub"}
+            op1.recv_info = {"op2": "vec:cub"}   
+            super_operator.remove_crossed_line_sync()
+
+    @staticmethod
+    def test_remove_multi_send_info():
+        kernel_info = {"op_list": []}
+        info_dict = {
+            "bin_path": "",
+            "json_path": "",
+            "kernel_name": "test_op"
+        }
+        
+        with mock.patch("json.load", return_value=sub_op_add_json):
+            super_operator = SuperOperatorInfos(kernel_info, "test_remove_multi_send_info")
+            
+            op1 = SubOperatorInfos(0, info_dict, 0, {})
+            op1.kernel_name_for_multi_stream = "op1"
+            op1.send_info = {"op2": "vec:cub", "op3": "vec:cub"}
+            super_operator.vec_op_list = [op1]
+            super_operator.remove_multi_send_info()
+
+            super_operator.cub_op_list = [op1]
+            op1.send_info = {"op2": "cub:vec", "op3": "cub:vec"}
+            super_operator.remove_multi_send_info()
+
+    @staticmethod
+    def test_remove_multi_recv_info():
+        kernel_info = {"op_list": []}
+        info_dict = {
+            "bin_path": "",
+            "json_path": "",
+            "kernel_name": "test_op"
+        }
+        
+        with mock.patch("json.load", return_value=sub_op_add_json):
+            super_operator = SuperOperatorInfos(kernel_info, "test_remove_multi_recv_info")
+            
+            op1 = SubOperatorInfos(0, info_dict, 0, {})
+            op1.kernel_name_for_multi_stream = "op1"
+            op1.recv_info = {"op2": "cub:vec", "op3": "cub:vec"}
+            super_operator.vec_op_list = [op1]
+            super_operator.remove_multi_recv_info()
+
+            super_operator.cub_op_list = [op1]
+            op1.recv_info = {"op2": "vec:cub", "op3": "vec:cub"}
+            super_operator.remove_multi_recv_info()
+
+    @staticmethod
+    def test_print_vec_cub_list_info():
+        kernel_info = {"op_list": []}
+        info_dict = {
+            "bin_path": "",
+            "json_path": "",
+            "kernel_name": "test_op"
+        }
+        
+        with mock.patch("json.load", return_value=sub_op_add_json):
+            super_operator = SuperOperatorInfos(kernel_info, "test_print_vec_cub_list_info")
+            op1 = SubOperatorInfos(0, info_dict, 0, {})
+            op1.kernel_name_for_multi_stream = "op1"
+            op1.stream_index = 0
+            op1.send_info = {"op1": "cub:vec"}
+            op1.recv_info = {"op2": "cub:vec"}
+            super_operator.vec_op_list = [op1]
+            super_operator.cub_op_list = [op1]
+            
+            super_operator.print_vec_cub_list_info()
+
+    @staticmethod
+    def test_optimize_sync_pass():
+        kernel_info = {"op_list": []}
+        info_dict = {
+            "bin_path": "",
+            "json_path": "",
+            "kernel_name": "test_op"
+        }
+        
+        with mock.patch("json.load", return_value=sub_op_add_json):
+            super_operator = SuperOperatorInfos(kernel_info, "test_optimize_sync_pass")
+            op1 = SubOperatorInfos(0, info_dict, 0, {})
+            op1.kernel_name_for_multi_stream = "op1"
+            op1.send_info = {"op1": "cub:vec"}
+            op1.recv_info = {"op2": "cub:vec"}
+            super_operator.vec_op_list = [op1]
+            super_operator.cub_op_list = [op1]
+            super_operator.info_base = [op1]
+            
+            super_operator.optimize_sync_pass()
+
+    @staticmethod
+    def test_creat_compile_log(tmp_dir):
+        kernel_info = {"op_list": []}
+        
+        with mock.patch("json.load", return_value=sub_op_add_json):
+            with mock.patch.object(CommonUtility, 'get_kernel_meta_dir', return_value=tmp_dir):
+                with mock.patch("superkernel.super_kernel_op_infos.get_op_debug_config", return_value="dump_cce"):
+                    super_operator = SuperOperatorInfos(kernel_info, "test_creat_compile_log")
+                    super_operator.creat_compile_log()
+                    assert str(tmp_dir) in str(super_operator.compile_log_path)
+
 
 if __name__ == "__main__":
     pytest.main()
