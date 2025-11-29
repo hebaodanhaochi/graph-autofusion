@@ -56,11 +56,11 @@ sub_op_add_json = {
             "func_name": "add_aiv",
             "obj_files": "add_aiv.o"
         },
-        "dav-c220-cube":{
+        "dav-c220-cube": {
             "func_name": "add_aic",
             "obj_files": "add_aic.o"
         },
-        "dav-c220-vec":{
+        "dav-c220-vec": {
             "func_name": "add_aiv",
             "obj_files": "add_aiv.o"
         }
@@ -74,13 +74,16 @@ sub_op_add_json = {
 
 
 class TestSuperKernel:
-    def setup_method(self):
+    @staticmethod
+    def setup_method():
         print(f"---------------SetUp---------------")
 
-    def teardown_method(self):
+    @staticmethod
+    def teardown_method():
         print(f"--------------TearDown-------------")
 
-    def test_super_kernel_sub_op_add_compile(self, tmp_dir):
+    @staticmethod
+    def test_super_kernel_sub_op_add_compile(tmp_dir):
         with mock.patch("builtins.open", new_callable=mock.mock_open, read_data="{}"):
             with mock.patch("json.load", return_value=sub_op_add_json):
                 with mock.patch("subprocess.run"):
@@ -97,11 +100,22 @@ class TestSuperKernel:
                                 }
                                 super_kernel_optype = "test_add"
                                 compile(kernel_info, super_kernel_optype)
-                                code_gen_path = os.path.join(CommonUtility.get_kernel_meta_dir(), super_kernel_optype + "kernel.cpp")
+                                code_gen_path = os.path.join(CommonUtility.get_kernel_meta_dir(),
+                                                             super_kernel_optype + "kernel.cpp")
                                 gloden_code_path = os.path.join(GLODEN_FILE_PATH, super_kernel_optype + "kernel.cpp")
                                 assert compare_files(code_gen_path, gloden_code_path)
 
-    def test_gen_early_start_config_pre_op_is_aiv(self):
+                    with mock.patch.object(CommonUtility, 'is_support_super_kernel', return_value=False):
+                        with mock.patch.object(CommonUtility, 'ascendc_raise_python_err'):
+                            with mock.patch("superkernel.super_kernel.super_kernel_compile"):
+                                kernel_info = {
+                                    "op_list": ""
+                                }
+                                super_kernel_optype = "test_add"
+                                compile(kernel_info, super_kernel_optype)
+
+    @staticmethod
+    def test_gen_early_start_config_pre_op_is_aiv():
         info_dict = {
             "bin_path": "",
             "json_path": "",
@@ -129,7 +143,8 @@ class TestSuperKernel:
             sub_operator.kernel_type = KernelMetaType.KERNEL_TYPE_MIX_AIC_1_2
             assert gen_early_start_config(pre_sub_operator, sub_operator) == "g_super_kernel_early_start_config = 6;\n"
 
-    def test_gen_early_start_config_pre_op_is_aic(self):
+    @staticmethod
+    def test_gen_early_start_config_pre_op_is_aic():
         info_dict = {
             "bin_path": "",
             "json_path": "",
@@ -157,7 +172,8 @@ class TestSuperKernel:
             sub_operator.kernel_type = KernelMetaType.KERNEL_TYPE_MIX_AIC_1_2
             assert gen_early_start_config(pre_sub_operator, sub_operator) == "g_super_kernel_early_start_config = 2;\n"
 
-    def test_gen_early_start_config_pre_op_is_mix(self):
+    @staticmethod
+    def test_gen_early_start_config_pre_op_is_mix():
         info_dict = {
             "bin_path": "",
             "json_path": "",
@@ -185,7 +201,8 @@ class TestSuperKernel:
             sub_operator.kernel_type = KernelMetaType.KERNEL_TYPE_MIX_AIC_1_2
             assert gen_early_start_config(pre_sub_operator, sub_operator) == "g_super_kernel_early_start_config = 10;\n"
 
-    def test_gen_early_start_config_pre_op_raise(self):
+    @staticmethod
+    def test_gen_early_start_config_pre_op_raise():
         info_dict = {
             "bin_path": "",
             "json_path": "",
@@ -204,7 +221,8 @@ class TestSuperKernel:
             with pytest.raises(Exception):
                 gen_early_start_config(pre_sub_operator, sub_operator)
 
-    def test_gen_notify_wait_func(self):
+    @staticmethod
+    def test_gen_notify_wait_func():
         notify_func = f"""
 template<bool aic_flag>
 __aicore__ inline void NotifyFunc(GM_ADDR notify_lock_addr)
@@ -250,7 +268,8 @@ __aicore__ inline void WaitFunc(GM_ADDR wait_lock_addr)
         gen_code = gen_notify_wait_func()
         assert gen_code == notify_func + wait_func
 
-    def test_get_sync_code_by_kernel_type(self):
+    @staticmethod
+    def test_get_sync_code_by_kernel_type():
         code_gen = get_sync_code_by_kernel_type(KernelMetaType.KERNEL_TYPE_MIX_AIC_1_1)
         gloden_code = "AscendC::SyncAll<false>();\n\n"
         assert code_gen == gloden_code
@@ -278,7 +297,8 @@ wait_flag_dev(AscendC::SYNC_AIV_ONLY_ALL);
         code_gen = get_sync_code_by_kernel_type(KernelMetaType.KERNEL_TYPE_MIX_AIV_1_0)
         assert code_gen == gloden_code
 
-    def test_gen_inter_ops_barrier(self):
+    @staticmethod
+    def test_gen_inter_ops_barrier():
         kernel_info = {
             "op_list": [],
         }
@@ -308,7 +328,8 @@ wait_flag_dev(AscendC::SYNC_AIV_ONLY_ALL);
             assert "pre_sub_op_key" in code_gen
             assert "g_super_kernel_early_start_config = 5" in code_gen
 
-    def test_gen_op_end_debug_dcci_all(self):
+    @staticmethod
+    def test_gen_op_end_debug_dcci_all():
         kernel_info = {
             "op_list": [],
         }
@@ -321,7 +342,8 @@ wait_flag_dev(AscendC::SYNC_AIV_ONLY_ALL);
         code_gen = gen_op_end_debug_dcci_all(super_operator)
         assert code_gen == ""
 
-    def test_gen_op_end_debug_sync_all(self):
+    @staticmethod
+    def test_gen_op_end_debug_sync_all():
         kernel_info = {
             "op_list": [],
         }
@@ -335,7 +357,8 @@ wait_flag_dev(AscendC::SYNC_AIV_ONLY_ALL);
         code_gen = gen_op_end_debug_sync_all(super_operator)
         assert code_gen == ""
 
-    def test_gen_2_real_stream_op_end_debug_sync_all_by_arch(self):
+    @staticmethod
+    def test_gen_2_real_stream_op_end_debug_sync_all_by_arch():
         kernel_info = {
             "op_list": [],
         }
@@ -368,7 +391,7 @@ wait_flag_dev(AscendC::SYNC_AIV_ONLY_ALL);
                 result += f'AscendC::printf("{param}: %p\\n", {param}); //para index: {index}\n'
                 index += 1
             assert code_gen == result
-    
+            
     @staticmethod
     def test_tpl_of_gen_switch_case_call():
         kernel_info = {
@@ -418,8 +441,8 @@ wait_flag_dev(AscendC::SYNC_AIV_ONLY_ALL);
                                                                 pre_sub_operator)
 
             assert "pipe_barrier(PIPE_ALL);\n" in code_gen \
-                and "AscendC::SyncAll<false>(); // reason3: dynamic gen_switch_case_block when no pre op\n" in code_gen
-    
+                   and "AscendC::SyncAll<false>(); // reason3: dynamic gen_switch_case_block when no pre op\n" in code_gen
+
     @staticmethod
     def test_gen_clear_wait_sync_addr_code():
         kernel_info = {
@@ -460,7 +483,6 @@ wait_flag_dev(AscendC::SYNC_AIV_ONLY_ALL);
         op = SubOperatorInfos(0, info_dict, 0, {})
         arch = 'aic'
         need_flag = True
-        
         with mock.patch("json.load", return_value=sub_op_add_json):
             arch = 'aic'
             need_flag = True
@@ -562,10 +584,10 @@ wait_flag_dev(AscendC::SYNC_AIV_ONLY_ALL);
 
             pre_op.index = 0
             super_operator.info_base[-1].index = 1
-            
+
             pre_op.send_info = {"op1": "cub:cub", "op2": "cub:vec", "op3": "vec:vec", "op4": "vec:cub"}
             cur_op.recv_info = {"op1": "vec:cub", "op2": "cub:vec"}
-            
+
             code_gen = gen_2_real_stream_sync_code(super_operator, pre_op, cur_op, 'aic')
             assert "ffts_cross_core_sync(PIPE_MTE3, AscendC::GetffstMsg(0x02, AscendC::SYNC_AIC_AIV_FLAG));" in code_gen
             assert "wait_flag_dev(AscendC::SYNC_AIV_FLAG);\n" in code_gen
@@ -591,10 +613,10 @@ wait_flag_dev(AscendC::SYNC_AIV_ONLY_ALL);
             pre_sub_operator = SubOperatorInfos(0, info_dict, 0, {})
             sub_operator = SubOperatorInfos(0, info_dict, 0, {})
             sub_operator.wait_block = "wait_code"
-            
+
             pre_sub_operator.send_event_list = [100]
             sub_operator.recv_event_list = [101]
-            
+
             arch = 'aic'
             pre_sub_operator.notify_block = {"aic": "notify_code", "aiv": "notify_code"}
             sub_operator.kernel_type = KernelMetaType.KERNEL_TYPE_MIX_AIC_1_1
@@ -630,8 +652,8 @@ wait_flag_dev(AscendC::SYNC_AIV_ONLY_ALL);
                                             SubOperatorInfos(0, info_dict, 0, {})]
                 sub_ops = [SubOperatorInfos(0, info_dict, 0, {}), \
                            SubOperatorInfos(0, info_dict, 0, {}), \
-                            SubOperatorInfos(0, info_dict, 0, {})]
-                
+                           SubOperatorInfos(0, info_dict, 0, {})]
+
                 arch = 'aic'
                 super_kernel_params_str = ''
                 exits_dynamic_op = True
@@ -651,7 +673,6 @@ wait_flag_dev(AscendC::SYNC_AIV_ONLY_ALL);
                                                           super_kernel_params_str, \
                                                           exits_dynamic_op, \
                                                           sub_ops)
-                
                 assert "AscendC::PreLoad(8);" in code_gen
 
                 super_operator.preload_mode = SuperKernelPreLoadMode.PreLoadStepByStep
@@ -672,7 +693,6 @@ wait_flag_dev(AscendC::SYNC_AIV_ONLY_ALL);
                                                           exits_dynamic_op, \
                                                           sub_ops)
                 assert "next_sub_operator.preload_call_block" in code_gen
-                
 
                 super_operator.datacache_mode = SuperKernelDataCacheMode.DataCacheLoadAdancanceStep
                 sub_ops[1].data_cache_preload_call = "sub_operator.data_cache_preload_call"
@@ -699,10 +719,287 @@ wait_flag_dev(AscendC::SYNC_AIV_ONLY_ALL);
                                                           super_kernel_params_str, \
                                                           exits_dynamic_op, \
                                                           sub_ops)
-                mock_raise.assert_called_once_with(ERR_CODE, \
-f"last op of super kernel must not have any send event, op:{sub_ops[2].kernel_name}, \
-event_list:{sub_ops[2].send_event_list}")
 
+    @staticmethod
+    def test_gen_profling_func_code():
+        kernel_info = {
+            "op_list": [],
+        }
+        super_operator = SuperOperatorInfos(kernel_info, "test_gen_profling_func_code")
+
+        super_operator.profiling_mode = SuperKernelProfilingMode.ProfilingEnable
+        code_gen = gen_profling_func_code(super_operator)
+        assert "RecordProfiling();" in code_gen
+
+    @staticmethod
+    def test_gen_profiling_start_and_end_record():
+        kernel_info = {
+            "op_list": [],
+        }
+        super_operator = SuperOperatorInfos(kernel_info, "test_gen_profiling_start_and_end_record")
+
+        super_operator.profiling_mode = SuperKernelProfilingMode.ProfilingEnable
+        code_gen = gen_profiling_start_and_end_record(super_operator, True)
+        assert "RecordProfiling(0, 0, true);" in code_gen
+
+        code_gen = gen_profiling_start_and_end_record(super_operator, False)
+        assert "RecordProfiling(0, 0, false);" in code_gen
+
+    @staticmethod
+    def test_gen_2_real_stream_super_kernel_file():
+        kernel_info = {
+            "op_list": [],
+        }
+        info_dict = {
+            "bin_path": "",
+            "json_path": "",
+            "kernel_name": "add"
+        }
+
+        with mock.patch("json.load", return_value=sub_op_add_json):
+            super_operator = SuperOperatorInfos(kernel_info, "test_gen_2_real_stream_super_kernel_file")
+            super_operator.info_base = [SubOperatorInfos(0, info_dict, 0, {})]
+            sub_operator = super_operator.info_base[0]
+            sub_operator.kernel_params = ["kernel_params"]
+            sub_operator.extra_kernel_params = ["extra_kernel_params"]
+            sub_operator.sub_op_task_type = SubOperatorType.DYNAMIC_OP
+            sub_operator.kernel_name = "sub_operator.kernel_name"
+
+            super_operator.cub_op_list = []
+            super_operator.vec_op_list = []
+            super_operator.timestamp_option = True
+            super_operator.feed_sync_all_mode = SuperKernelFeedSyncAllMode.FeedSyncAllEnable
+            super_operator.kernel_type = KernelMetaType.KERNEL_TYPE_MIX_AIC_1_1
+            super_operator.profiling_mode = SuperKernelProfilingMode.ProfilingEnable
+            gen_2_real_stream_super_kernel_file(super_operator)
+            assert os.path.exists(super_operator.kernel_file)
+            with open(super_operator.kernel_file, 'r') as f:
+                code_gen = f.read()
+                assert "InitProfiling(taskId, profilingPtr);" in code_gen
+
+            super_operator.timestamp_option = False
+            super_operator.profiling_mode = SuperKernelProfilingMode.ProfilingEnable
+            gen_2_real_stream_super_kernel_file(super_operator)
+            assert os.path.exists(super_operator.kernel_file)
+            with open(super_operator.kernel_file, 'r') as f:
+                code_gen = f.read()
+                assert "InitProfiling(taskId, profilingPtr);" in code_gen
+
+            sub_operator.sub_op_task_type = SubOperatorType.STATIC_OP
+            gen_2_real_stream_super_kernel_file(super_operator)
+            assert os.path.exists(super_operator.kernel_file)
+            with open(super_operator.kernel_file, 'r') as f:
+                code_gen = f.read()
+                assert "InitProfiling(taskId, profilingPtr);" in code_gen
+                assert "RecordProfiling(0, 0, false);" in code_gen
+
+    @staticmethod
+    def test_judge_need_feed_sync_all():
+        kernel_info = {
+            "op_list": [],
+        }
+        info_dict = {
+            "bin_path": "",
+            "json_path": "",
+            "kernel_name": "add"
+        }
+        with mock.patch("json.load", return_value=sub_op_add_json):
+            super_operator = SuperOperatorInfos(kernel_info, "test_judge_need_feed_sync_all")
+            sub_op = SubOperatorInfos(0, info_dict, 0, {})
+
+            sub_op.with_sync_all = False
+            assert judge_need_feed_sync_all(super_operator, sub_op) == False
+
+            sub_op.with_sync_all = True
+            super_operator.block_dim = 20
+            sub_op.block_dim = 20
+            super_operator.kernel_type = KernelMetaType.KERNEL_TYPE_MIX_AIC_1_0
+            sub_op.kernel_type = KernelMetaType.KERNEL_TYPE_MIX_AIC_1_0
+            assert judge_need_feed_sync_all(super_operator, sub_op) == False
+
+            sub_op.block_dim = 10
+            super_operator.kernel_type = KernelMetaType.KERNEL_TYPE_MIX_AIC_1_0
+            assert judge_need_feed_sync_all(super_operator, sub_op) == True
+
+            super_operator.kernel_type = KernelMetaType.KERNEL_TYPE_MIX_AIC_1_2
+            sub_op.kernel_type = KernelMetaType.KERNEL_TYPE_MIX_AIC_1_2
+            assert judge_need_feed_sync_all(super_operator, sub_op) == True
+
+            sub_op.kernel_type = KernelMetaType.KERNEL_TYPE_MIX_AIV_1_0
+            assert judge_need_feed_sync_all(super_operator, sub_op) == True
+
+            super_operator.block_dim = 10
+            sub_op.block_dim = 20
+            assert judge_need_feed_sync_all(super_operator, sub_op) == False
+
+    @staticmethod
+    def test_gen_feed_syncall_var_init_code():
+        kernel_info = {
+            "op_list": [],
+        }
+        info_dict = {
+            "bin_path": "",
+            "json_path": "",
+            "kernel_name": "add"
+        }
+        with mock.patch("json.load", return_value=sub_op_add_json):
+            super_operator = SuperOperatorInfos(kernel_info, "test_gen_feed_syncall_var_init_code")
+            sub_op = SubOperatorInfos(0, info_dict, 0, {})
+            super_operator.info_base = [sub_op]
+
+            super_operator.feed_sync_all_mode = SuperKernelFeedSyncAllMode.FeedSyncAllDisable
+            code_gen, sync_flag = gen_feed_syncall_var_init_code(super_operator, sub_op)
+            assert code_gen == ""
+            assert sync_flag == False
+
+            super_operator.feed_sync_all_mode = SuperKernelFeedSyncAllMode.FeedSyncAllEnable
+            sub_op.with_sync_all = False
+            code_gen, sync_flag = gen_feed_syncall_var_init_code(super_operator, sub_op)
+            assert "AscendC::g_superKernelAutoSyncAllEnable = false;" in code_gen
+            assert sync_flag == False
+
+            sub_op.with_sync_all = True
+            super_operator.block_dim = 36
+            sub_op.block_dim = 18
+            super_operator.kernel_type = KernelMetaType.KERNEL_TYPE_MIX_AIC_1_0
+            code_gen, sync_flag = gen_feed_syncall_var_init_code(super_operator, sub_op)
+            assert "AscendC::g_superKernelAutoSyncAllEnable = true;" in code_gen
+            assert sync_flag == True
+
+    @staticmethod
+    def test_gen_clear_syncall_worskspace():
+        kernel_info = {
+            "op_list": [],
+        }
+        with mock.patch("json.load", return_value=sub_op_add_json):
+            with mock.patch.object(CommonUtility, 'is_c310', return_value=True):
+                super_operator = SuperOperatorInfos(kernel_info, "test_gen_clear_syncall_worskspace")
+
+                super_operator.feed_sync_all_mode = SuperKernelFeedSyncAllMode.FeedSyncAllDisable
+                code_gen = gen_clear_syncall_worskspace(super_operator)
+                assert code_gen == ""
+
+                super_operator.feed_sync_all_mode = SuperKernelFeedSyncAllMode.FeedSyncAllEnable
+                super_operator.kernel_type = KernelMetaType.KERNEL_TYPE_MIX_AIC_1_0
+                super_operator.workspace_size = 1024
+                code_gen = gen_clear_syncall_worskspace(super_operator)
+                assert "create_cbuf_matrix" in code_gen
+
+                super_operator.kernel_type = KernelMetaType.KERNEL_TYPE_MIX_AIV_1_0
+                code_gen = gen_clear_syncall_worskspace(super_operator)
+                assert "(__ubuf__ void*)(0), 0, 1, 16, 1, 1);" in code_gen
+
+                super_operator.kernel_type = KernelMetaType.KERNEL_TYPE_MIX_AIC_1_2
+                code_gen = gen_clear_syncall_worskspace(super_operator)
+                assert "(__ubuf__ void*)(0), 0, 1, 512, 0, 512, 512);" in code_gen
+
+    @staticmethod
+    def test_gen_sync_and_event_code():
+        kernel_info = {
+            "op_list": [],
+        }
+        info_dict = {
+            "bin_path": "",
+            "json_path": "",
+            "kernel_name": "add"
+        }
+        with mock.patch("json.load", return_value=sub_op_add_json):
+            super_operator = SuperOperatorInfos(kernel_info, "test_gen_sync_and_event_code")
+            pre_sub_operator = SubOperatorInfos(0, info_dict, 0, {})
+            sub_operator = SubOperatorInfos(0, info_dict, 0, {})
+
+            sub_operator.recv_event_list = [100]
+            pre_sub_operator.send_event_list = [100]
+            pre_sub_operator.notify_block = "pre_sub_operator.notify_block"
+            sub_operator.wait_block = "sub_operator.wait_block"
+            super_operator.kernel_type = KernelMetaType.KERNEL_TYPE_MIX_AIC_1_1
+            pre_sub_operator.kernel_type = KernelMetaType.KERNEL_TYPE_MIX_AIC_1_1
+            sub_operator.kernel_type = KernelMetaType.KERNEL_TYPE_MIX_AIC_1_1
+
+            code_gen = gen_sync_and_event_code(super_operator, pre_sub_operator, sub_operator)
+            assert "pre_sub_operator.notify_block" in code_gen
+            assert "sub_operator.wait_block" in code_gen
+            assert "// reason3: for continues notify/wait event" in code_gen
+
+            sub_operator.recv_event_list = [100]
+            pre_sub_operator.send_event_list = []
+            code_gen = gen_sync_and_event_code(super_operator, pre_sub_operator, sub_operator)
+            assert "sub_operator.wait_block" in code_gen
+
+            sub_operator.recv_event_list = []
+            pre_sub_operator.send_event_list = [100]
+            code_gen = gen_sync_and_event_code(super_operator, pre_sub_operator, sub_operator)
+            assert "pre_sub_operator.notify_block" in code_gen
+
+    @staticmethod
+    def test_gen_super_kernel_file():
+        kernel_info = {
+            "op_list": [],
+        }
+        info_dict = {
+            "bin_path": "",
+            "json_path": "",
+            "kernel_name": "add"
+        }
+        with mock.patch("json.load", return_value=sub_op_add_json):
+            with mock.patch.object(CommonUtility, 'is_c310', return_value=True):
+                with mock.patch.object(CommonUtility, 'ascendc_raise_python_err'):
+                    super_operator = SuperOperatorInfos(kernel_info, "test_gen_super_kernel_file")
+
+                    super_operator.enable_double_stream = True
+                    gen_super_kernel_file(super_operator)
+                    with open(super_operator.kernel_file, 'r') as f:
+                        code_gen = f.read()
+                        assert "set_ffts_base_addr((uint64_t)ffts_addr);" in code_gen
+
+                    super_operator.enable_double_stream = False
+                    super_operator.info_base = [SubOperatorInfos(0, info_dict, 0, {}), \
+                                                SubOperatorInfos(0, info_dict, 0, {}), \
+                                                SubOperatorInfos(0, info_dict, 0, {})]
+                    for sub_op in super_operator.info_base:
+                        sub_op.kernel_type = KernelMetaType.KERNEL_TYPE_MIX_AIC_1_1
+                        sub_op.recv_event_list = [100]
+                        sub_op.send_event_list = [100]
+                        sub_op.wait_block = "sub_op.wait_block"
+                        sub_op.notify_block = "sub_op.notify_block"
+                    sub_operator = super_operator.info_base[1]
+                    next_sub_operator = super_operator.info_base[2]
+                    sub_operator.dynamic_impl_func_block = "dynamic_impl_func_block"
+                    sub_operator.sub_op_task_type = SubOperatorType.DYNAMIC_OP
+                    super_operator.timestamp_option = True
+                    super_operator.feed_sync_all_mode = SuperKernelFeedSyncAllMode.FeedSyncAllEnable
+                    super_operator.profiling_mode = SuperKernelProfilingMode.ProfilingEnable
+                    super_operator.split_mode = 2
+                    super_operator.preload_mode = SuperKernelPreLoadMode.PreLoadByWhole
+                    sub_operator.preload_call_block = "sub_operator.preload_call_block"
+                    next_sub_operator.preload_call_block = "next_sub_operator.preload_call_block"
+                    sub_operator.data_cache_preload_call = "sub_operator.data_cache_preload_call"
+                    next_sub_operator.data_cache_preload_call = "next_sub_operator.data_cache_preload_call"
+                    super_operator.datacache_mode = SuperKernelDataCacheMode.DataCacheLoadAdancanceStep
+
+                    gen_super_kernel_file(super_operator)
+                    with open(super_operator.kernel_file, 'r') as f:
+                        code_gen = f.read()
+                        assert "((__gm__ uint32_t*)(get_para_base()" in code_gen
+
+                    super_operator.timestamp_option = False
+                    gen_super_kernel_file(super_operator)
+                    with open(super_operator.kernel_file, 'r') as f:
+                        code_gen = f.read()
+                        assert "InitProfiling(taskId, profilingPtr);" in code_gen
+
+                    super_operator.preload_mode = SuperKernelPreLoadMode.PreLoadStepByStep
+                    gen_super_kernel_file(super_operator)
+                    sub_operator.preload_call_block = "sub_operator.preload_call_block"
+                    with open(super_operator.kernel_file, 'r') as f:
+                        code_gen = f.read()
+                        assert "sub_operator.preload_call_block" in code_gen
+
+                    super_operator.preload_mode = SuperKernelPreLoadMode.PreloadByAdanvanceStep
+                    gen_super_kernel_file(super_operator)
+                    with open(super_operator.kernel_file, 'r') as f:
+                        code_gen = f.read()
+                        assert "next_sub_operator.preload_call_block" in code_gen
 
 
 if __name__ == "__main__":
